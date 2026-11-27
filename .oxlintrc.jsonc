@@ -954,8 +954,8 @@
       "eslint/max-lines-per-function": [
         "error",
         {
-          // 150→174: arrangement params + user-grid actions (2026-11)
-          "max": 174,
+          // 150→179: +setArrangementBoardSize (2026-11)
+          "max": 179,
           "skipComments": true,
           "skipBlankLines": true
         }

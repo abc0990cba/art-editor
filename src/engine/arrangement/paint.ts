@@ -2,7 +2,7 @@
 
 import type { Arrangement } from './geometry.ts'
 import { arrangementFor, piecesByCell, type Cells } from './overlay.ts'
-import { visibleLayer, type ArrangementSpec } from './spec.ts'
+import { boardSizeOf, visibleLayer, type ArrangementSpec } from './spec.ts'
 
 /** Piece ids under the pointer for the visible grid (empty when outside). */
 export function arrangementHitPieces(
@@ -10,22 +10,23 @@ export function arrangementHitPieces(
   x: number,
   y: number,
 ): { cellId: number; pieces: number[] } | null {
+  const size = boardSizeOf(spec)
   const layer = visibleLayer(spec)
-  const cellId = arrangementFor([layer]).locate(x, y)
+  const cellId = arrangementFor([layer], size).locate(x, y)
   if (cellId < 0) return null
-  const pieces = piecesByCell(layer, spec.basis)[cellId] ?? [cellId]
+  const pieces = piecesByCell(layer, spec.basis, size)[cellId] ?? [cellId]
   return { cellId, pieces }
 }
 
 /** SVG path of the hovered visible-grid cell (for outline hover). */
 export function arrangementHoverPath(spec: ArrangementSpec, cellId: number): string | null {
-  const face = arrangementFor([visibleLayer(spec)]).faces[cellId]
+  const face = arrangementFor([visibleLayer(spec)], boardSizeOf(spec)).faces[cellId]
   return face?.d ?? null
 }
 
-/** Guides of the grid shown on the sheet. */
+/** Guides of the grid shown on the sheet (already scaled to the project board). */
 export function arrangementGuidePrimitives(spec: ArrangementSpec): Arrangement['guides'] {
-  return arrangementFor([visibleLayer(spec)]).guides
+  return arrangementFor([visibleLayer(spec)], boardSizeOf(spec)).guides
 }
 
 /** Convert sparse palette-index fills ↔ Gridmark colour-map for rebase. */

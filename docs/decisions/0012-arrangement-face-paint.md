@@ -26,5 +26,7 @@ behaviour as a first-class mode, while keeping lattice pixel paint unchanged.
 
 - Switching grids is a **layer switch**: one `ArrangementGridLayer` per grid type (park / restore
   ink, never remesh across types). Returning to a type reopens that same layer.
+- Project `boardSize` (default 400) is shared by every grid layer; library guides are authored on
+  the reference 240 plate and scaled onto the project canvas.
 - Brush tip size / lattice effects do not apply; pencil and eraser fill whole faces.
 - Dense grids can produce thousands of faces; arrangements are cached per basis for the session.

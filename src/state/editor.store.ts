@@ -288,9 +288,10 @@ export interface State {
   replacePalette: (colors: string[]) => void
   loadDoc: (doc: Doc) => void
   newDoc: () => void
-  newArrangementDoc: (gridId?: string) => void
+  newArrangementDoc: (gridId?: string, boardSize?: number) => void
   setArrangementGrid: (gridId: string, params?: GridParams) => void
   setArrangementParams: (patch: GridParams) => void
+  setArrangementBoardSize: (boardSize: number) => void
   saveArrangementUserGrid: (name: string) => void
   deleteArrangementUserGrid: (id: string) => void
   deleteArrangementGridLayer: (gridId: string) => void

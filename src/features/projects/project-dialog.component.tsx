@@ -115,7 +115,21 @@ export function ProjectDialog({
                 onRotation={form.setRotation}
               />
             ) : (
-              <p className="text-muted text-xs leading-snug">{t('arrangement.createHint')}</p>
+              <>
+                <p className="text-muted text-xs leading-snug">{t('arrangement.createHint')}</p>
+                <Field label={t('arrangement.boardSize')}>
+                  <input
+                    type="number"
+                    min={64}
+                    max={2048}
+                    step={1}
+                    value={form.boardSize}
+                    title={t('arrangement.boardSize.desc')}
+                    onChange={(e) => form.setBoardSize(Number(e.target.value) || 0)}
+                    className={fieldClass}
+                  />
+                </Field>
+              </>
             )}
           </>
         )}

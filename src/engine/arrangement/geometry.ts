@@ -9,10 +9,43 @@
  * Coordinates are SVG-style: x grows right, y grows down.
  */
 
+/**
+ * Reference design size for library/recipe guides. Builders author geometry on this plate; runtime
+ * scales to the project's `boardSize` (default 400) so every construction-grid type shares one
+ * canvas.
+ */
 export const BOARD = 240
+
+/** Default project canvas for new arrangement docs (square, board units ≈ CSS px at 1×). */
+export const DEFAULT_BOARD_SIZE = 400
+
+export const MIN_BOARD_SIZE = 64
+export const MAX_BOARD_SIZE = 2048
 
 /** Overlay tone for construction guides (ignored by the planar engine). */
 export type GuideRole = 'track' | 'corner' | 'center'
+
+/** Uniformly scale guide primitives (reference BOARD → project boardSize). */
+export function scalePrimitives(primitives: readonly Primitive[], scale: number): Primitive[] {
+  if (scale === 1) return primitives.slice()
+  return primitives.map((p) => {
+    if (p.kind === 'seg') {
+      return {
+        ...p,
+        x1: p.x1 * scale,
+        y1: p.y1 * scale,
+        x2: p.x2 * scale,
+        y2: p.y2 * scale,
+      }
+    }
+    return { ...p, cx: p.cx * scale, cy: p.cy * scale, r: p.r * scale }
+  })
+}
+
+export function clampBoardSize(n: number): number {
+  if (!Number.isFinite(n)) return DEFAULT_BOARD_SIZE
+  return Math.max(MIN_BOARD_SIZE, Math.min(MAX_BOARD_SIZE, Math.round(n)))
+}
 
 export interface Seg {
   kind: 'seg'

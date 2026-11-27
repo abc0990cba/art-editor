@@ -3,7 +3,9 @@
 import {
   arrangementBufferDims,
   arrangementMapToCells,
+  boardSizeOf,
   cellsToArrangementMap,
+  clampBoardSize,
   defaultsForGrid,
   getRecipe,
   gridById,
@@ -17,8 +19,10 @@ import {
   type GridRecipe,
   type UserArrangementGrid,
 } from '../engine/arrangement/index.ts'
+import { elementFromDoc } from '../engine/core/doc-style.ts'
 import { isArrangementDoc, type Doc } from '../engine/core/doc.ts'
-import { syncDoc } from '../engine/core/scene.ts'
+import { appendToLayer } from '../engine/core/scene-resize.ts'
+import { newObj, syncDoc } from '../engine/core/scene.ts'
 
 /** Ensure the recipe for `gridId` is snapshotted on the doc when it is a custom grid. */
 function withRecipeSnapshot(prev: ArrangementSpec, gridId: string): GridRecipe[] | undefined {
@@ -57,6 +61,51 @@ function snapshotActiveLayer(doc: Doc, prev: ArrangementSpec): ArrangementGridLa
   }
 }
 
+/**
+ * Write the live arrangement buffer and keep the scene tree from leaking previous grid faces. Scene
+ * objects store face indices of the _active_ basis — on a type switch those indices would otherwise
+ * composite onto the new topology as ghost fills. Inactive types render from `gridLayers` only.
+ */
+function applyArrangementBuffer(
+  doc: Doc,
+  arrangement: ArrangementSpec,
+  sparse: Record<number, string>,
+): Doc {
+  const dims = arrangementBufferDims(arrangement)
+  const cells = arrangementMapToCells(sparse, dims.paintCount)
+  const base: Doc = {
+    ...doc,
+    arrangement,
+    cols: dims.cols,
+    rows: dims.rows,
+    sub: 1,
+    cells,
+    cellObj: null,
+    links: [],
+  }
+  if (!base.layers) return base
+
+  // wipe stroke objects so syncDoc cannot re-composite foreign face ids
+  let layers = base.layers.map((l) => ({ ...l, children: [] as typeof l.children }))
+  const ink = new Map<number, number>()
+  for (const [k, raw] of Object.entries(sparse)) {
+    const id = Number(k)
+    const v = Number(raw)
+    if (!Number.isFinite(id) || id < 0 || id >= dims.paintCount || !(v > 0)) continue
+    ink.set(id, v)
+  }
+  if (ink.size > 0) {
+    const target = layers[layers.length - 1]
+    if (target) {
+      const er = newObj(base, elementFromDoc(base))
+      er.obj.cells = ink
+      layers = appendToLayer(layers, target.id, er.obj)
+      return syncDoc({ ...er.doc, arrangement, cols: dims.cols, rows: dims.rows, sub: 1, layers })
+    }
+  }
+  return syncDoc({ ...base, layers })
+}
+
 function activateLayer(
   doc: Doc,
   prev: ArrangementSpec,
@@ -71,16 +120,7 @@ function activateLayer(
     gridLayers: upsertGridLayer(prev.gridLayers ?? [], layer),
     ...(recipes ? { recipes } : {}),
   }
-  const dims = arrangementBufferDims(arrangement)
-  return syncDoc({
-    ...doc,
-    arrangement,
-    cols: dims.cols,
-    rows: dims.rows,
-    sub: 1,
-    cells: arrangementMapToCells(layer.cells, dims.paintCount),
-    cellObj: null,
-  })
+  return applyArrangementBuffer(doc, arrangement, layer.cells)
 }
 
 /**
@@ -105,11 +145,13 @@ export function docWithArrangementGrid(
     return activateLayer(doc, { ...prev, gridLayers: layers }, existing, recipes)
   }
 
+  const size = boardSizeOf(prev)
   const params = paramsForGrid(gridId, rawParams ?? existing?.params ?? defaultsForGrid(gridId))
   const basis = [makeLayer(gridId, params)]
+  // brand-new type: empty ink only — never remesh / sample from another type
   const cells =
     existing && !paramsEqual(existing.params, params)
-      ? remeshCells(existing.cells, existing.basis, basis)
+      ? remeshCells(existing.cells, existing.basis, basis, size)
       : (existing?.cells ?? {})
   const layer: ArrangementGridLayer = {
     gridId,
@@ -126,6 +168,7 @@ export function docWithArrangementGrid(
 export function docWithArrangementParams(doc: Doc, patch: GridParams): Doc | null {
   if (!isArrangementDoc(doc) || !doc.arrangement) return null
   const prev = doc.arrangement
+  const size = boardSizeOf(prev)
   const nextParams = paramsForGrid(prev.gridId, { ...prev.params, ...patch })
   if (paramsEqual(prev.params, nextParams)) return null
   const oldLayer = makeLayer(prev.gridId, prev.params)
@@ -139,7 +182,7 @@ export function docWithArrangementParams(doc: Doc, patch: GridParams): Doc | nul
     return layer
   })
   const basis = replaced ? nextBasis : [...nextBasis, newLayer]
-  const remapped = remeshCells(cellsToArrangementMap(doc.cells), prev.basis, basis)
+  const remapped = remeshCells(cellsToArrangementMap(doc.cells), prev.basis, basis, size)
   const active: ArrangementGridLayer = {
     gridId: prev.gridId,
     name: gridById(prev.gridId).name,
@@ -153,16 +196,37 @@ export function docWithArrangementParams(doc: Doc, patch: GridParams): Doc | nul
     basis,
     gridLayers: upsertGridLayer(prev.gridLayers ?? [], active),
   }
-  const dims = arrangementBufferDims(arrangement)
-  return syncDoc({
-    ...doc,
-    arrangement,
-    cols: dims.cols,
-    rows: dims.rows,
-    sub: 1,
-    cells: arrangementMapToCells(remapped, dims.paintCount),
-    cellObj: null,
+  return applyArrangementBuffer(doc, arrangement, remapped)
+}
+
+/**
+ * Resize the project construction plate. Every grid layer remeshes onto the new size; switching
+ * grid types never changes boardSize — only this path does.
+ */
+export function docWithArrangementBoardSize(doc: Doc, nextSize: number): Doc | null {
+  if (!isArrangementDoc(doc) || !doc.arrangement) return null
+  const prev = doc.arrangement
+  const from = boardSizeOf(prev)
+  const to = clampBoardSize(nextSize)
+  if (from === to) return null
+
+  const live = cellsToArrangementMap(doc.cells)
+  const remappedLive = remeshCells(live, prev.basis, prev.basis, from, to)
+  const layers = (prev.gridLayers ?? []).map((layer) => {
+    if (layer.gridId === prev.gridId) {
+      return { ...layer, cells: remappedLive }
+    }
+    return {
+      ...layer,
+      cells: remeshCells(layer.cells, layer.basis, layer.basis, from, to),
+    }
   })
+  const arrangement: ArrangementSpec = {
+    ...prev,
+    boardSize: to,
+    ...(layers.length > 0 ? { gridLayers: layers } : {}),
+  }
+  return applyArrangementBuffer(doc, arrangement, remappedLive)
 }
 
 export function docWithSavedUserGrid(doc: Doc, name: string): Doc | null {
@@ -221,15 +285,7 @@ export function docWithoutArrangementGridLayer(doc: Doc, gridId: string): Doc | 
         ? { gridLayers: upsertGridLayer(layers, empty) }
         : { gridLayers: undefined }),
     }
-    const dims = arrangementBufferDims(arrangement)
-    return syncDoc({
-      ...doc,
-      arrangement,
-      cols: dims.cols,
-      rows: dims.rows,
-      cells: new Uint16Array(dims.paintCount),
-      cellObj: null,
-    })
+    return applyArrangementBuffer(doc, arrangement, {})
   }
 
   return syncDoc({

@@ -27,6 +27,7 @@ import type { Graph } from '../engine/nodes/index.ts'
 import { fitGraphToCanvas } from '../engine/nodes/index.ts'
 import { GRAPH_PRESETS } from '../engine/nodes/presets.ts'
 import {
+  docWithArrangementBoardSize,
   docWithArrangementGrid,
   docWithArrangementParams,
   docWithSavedUserGrid,
@@ -69,11 +70,13 @@ export interface DocSlice {
   loadDoc: (doc: Doc) => void
   newDoc: () => void
   /** Fresh arrangement (CreateX-style) document; one undoable step */
-  newArrangementDoc: (gridId?: string) => void
+  newArrangementDoc: (gridId?: string, boardSize?: number) => void
   /** Switch the visible construction grid; freezes live ink as a plate (no rebase). */
   setArrangementGrid: (gridId: string, params?: GridParams) => void
   /** Patch params of the visible construction grid; remeshes live faces only. */
   setArrangementParams: (patch: GridParams) => void
+  /** Resize the shared construction plate (all grid layers remesh onto the new size). */
+  setArrangementBoardSize: (boardSize: number) => void
   /** Bookmark the current grid+params as a named user construction variant. */
   saveArrangementUserGrid: (name: string) => void
   /** Remove a saved user construction variant. */
@@ -285,7 +288,8 @@ export function createDocSlice({ set }: SliceApi): DocSlice {
     setSub: (sub) => set((s) => ({ doc: subbedDoc(s.doc, sub) })),
     loadDoc: (doc) => set({ doc: ensureScene(doc) }),
     newDoc: () => set({ doc: freshDoc() }),
-    newArrangementDoc: (gridId) => set({ doc: ensureScene(defaultArrangementDoc(gridId)) }),
+    newArrangementDoc: (gridId, boardSize) =>
+      set({ doc: ensureScene(defaultArrangementDoc(gridId, boardSize)) }),
     setArrangementGrid: (gridId, params) =>
       set((s) => {
         const doc = docWithArrangementGrid(s.doc, gridId, params)
@@ -294,6 +298,11 @@ export function createDocSlice({ set }: SliceApi): DocSlice {
     setArrangementParams: (patch) =>
       set((s) => {
         const doc = docWithArrangementParams(s.doc, patch)
+        return doc ? { doc } : {}
+      }),
+    setArrangementBoardSize: (boardSize) =>
+      set((s) => {
+        const doc = docWithArrangementBoardSize(s.doc, boardSize)
         return doc ? { doc } : {}
       }),
     saveArrangementUserGrid: (name) =>

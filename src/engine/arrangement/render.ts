@@ -2,17 +2,17 @@
 
 import type { StyledPath } from '../geometry/types.ts'
 import type { GuideRole, Primitive } from './geometry.ts'
-import { buildGrid } from './grids.ts'
-import { arrangementFor } from './overlay.ts'
-import { visibleLayer, type ArrangementSpec } from './spec.ts'
+import { guidesForLayer, arrangementFor } from './overlay.ts'
+import { boardSizeOf, visibleLayer, type ArrangementSpec } from './spec.ts'
 
 /** Per-colour merged outlines for one basis + dense or sparse face fills. */
 function geometryForBasis(
   basis: ArrangementSpec['basis'],
+  boardSize: number,
   faceColor: (faceId: number) => number,
   palette: readonly string[],
 ): StyledPath[] {
-  const arr = arrangementFor(basis)
+  const arr = arrangementFor(basis, boardSize)
   const byColor = new Map<number, number[]>()
   for (let i = 0; i < arr.faces.length; i++) {
     const v = faceColor(i)
@@ -40,12 +40,14 @@ export function arrangementBuildGeometry(
   cells: Uint16Array,
   palette: readonly string[],
 ): StyledPath[] {
+  const size = boardSizeOf(spec)
   const paths: StyledPath[] = []
   for (const layer of spec.gridLayers ?? []) {
     if (layer.gridId === spec.gridId) continue
     paths.push(
       ...geometryForBasis(
         layer.basis,
+        size,
         (id) => {
           const raw = layer.cells[id]
           if (raw === undefined) return 0
@@ -56,7 +58,7 @@ export function arrangementBuildGeometry(
       ),
     )
   }
-  paths.push(...geometryForBasis(spec.basis, (id) => cells[id] ?? 0, palette))
+  paths.push(...geometryForBasis(spec.basis, size, (id) => cells[id] ?? 0, palette))
   return paths
 }
 
@@ -81,12 +83,12 @@ export interface ArrangementOverlayGroups {
 }
 
 /**
- * Split the visible grid's guides by role for multi-tone overlay strokes. Uses buildGrid (not the
- * planar clip) so role tags survive.
+ * Split the visible grid's guides by role for multi-tone overlay strokes. Uses scaled library
+ * guides so role tags survive and match the project board.
  */
 export function arrangementOverlayGroups(spec: ArrangementSpec): ArrangementOverlayGroups {
   const layer = visibleLayer(spec)
-  const all = buildGrid(layer.id, layer.params)
+  const all = guidesForLayer(layer, boardSizeOf(spec))
   const tracks: Primitive[] = []
   const corners: Primitive[] = []
   const centers: Primitive[] = []

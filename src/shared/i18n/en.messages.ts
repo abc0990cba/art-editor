@@ -168,7 +168,10 @@ export const en = {
   'arrangement.hint':
     'Rule-built guide grids: paint faces cut by lines and circles. Same symmetry modes as the lattice.',
   'arrangement.createHint':
-    'A 240×240 board of rule-built guides. Pick a grid in the canvas panel after create; symmetry mirrors paint across the board.',
+    'One square board for the whole project. Every construction-grid type shares this size; switching grids keeps the canvas.',
+  'arrangement.boardSize': 'Board size',
+  'arrangement.boardSize.desc':
+    'Square canvas in pixels. Applies to every grid layer in this project.',
   'arrangement.param.step': 'Cell size',
   'arrangement.param.wide': 'Wide track',
   'arrangement.param.gutter': 'Narrow track',

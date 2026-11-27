@@ -132,11 +132,7 @@ function sceneGeometry(doc: Doc, staging?: Staging): Geometry {
     }
     if (cells.every((v) => v === 0) && links.length === 0) continue
     const scoped: Doc = { ...doc, cells, cellObj: cellObjs, links }
-    if (doc.docKind === 'arrangement' && doc.arrangement) {
-      paths.push(
-        ...arrangementBuildGeometry(doc.arrangement, cells, staging?.palette ?? doc.palette),
-      )
-    } else if (doc.styleScope === 'element') {
+    if (doc.styleScope === 'element') {
       paths.push(...elementGeometry(scoped, cells, links, undefined, preview).paths)
     } else if (isPlainSquare(scoped)) {
       paths.push(...squareModeGeometry(scoped, cells, links, preview))
@@ -148,15 +144,22 @@ function sceneGeometry(doc: Doc, staging?: Staging): Geometry {
 }
 
 export function buildGeometry(doc: Doc, staging?: Staging): Geometry {
+  // Construction grids: one pass over parked gridLayers + live buffer. Must not go through
+  // sceneGeometry's empty-layer skip — switching to a blank type would hide every underlay until
+  // the next stroke.
+  if (doc.docKind === 'arrangement' && doc.arrangement) {
+    return {
+      paths: arrangementBuildGeometry(
+        doc.arrangement,
+        mergedCells(doc, staging),
+        staging?.palette ?? doc.palette,
+      ),
+    }
+  }
   if (doc.layers) return sceneGeometry(doc, staging)
   const cells = mergedCells(doc, staging)
   const links = staging?.links ?? doc.links
   const preview = Boolean(staging && staging.cells && staging.cells.size > 0)
-  if (doc.docKind === 'arrangement' && doc.arrangement) {
-    return {
-      paths: arrangementBuildGeometry(doc.arrangement, cells, staging?.palette ?? doc.palette),
-    }
-  }
   const fused = fusedSceneGeometry(doc, staging, preview)
   if (fused) return fused
   if (doc.styleScope === 'element' && (doc.cellObj || staging?.objs)) {

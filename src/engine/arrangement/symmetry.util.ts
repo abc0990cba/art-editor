@@ -1,40 +1,37 @@
 /**
- * Arrangement-board symmetry: reuse lattice `symmetryPoints` on the 240×240 construction board,
+ * Arrangement-board symmetry: reuse lattice `symmetryPoints` on the project construction plate,
  * then hit-test each mirrored point to collect basis face ids (or visible-cell outlines for
  * hover).
  */
 import { symmetryPoints, type RadialOpts, type SymMode } from '../effects/symmetry.ts'
-import { BOARD } from './geometry.ts'
 import { arrangementFor } from './overlay.ts'
 import { arrangementHitPieces, arrangementHoverPath } from './paint.ts'
-import { visibleLayer, type ArrangementSpec } from './spec.ts'
-
-const BOARD_N = BOARD
+import { boardSizeOf, visibleLayer, type ArrangementSpec } from './spec.ts'
 
 /** Symmetry knobs needed to orbit a point on the construction board. */
 export type ArrangementSym = { mode: SymMode; n: number; cell: number }
 
-function clampBoard(n: number): number {
-  return Math.max(0, Math.min(BOARD_N - 1, Math.round(n)))
+function clampBoard(n: number, boardN: number): number {
+  return Math.max(0, Math.min(boardN - 1, Math.round(n)))
 }
 
 function boardOrbit(
   x: number,
   y: number,
+  boardN: number,
   sym: ArrangementSym,
   radial?: RadialOpts,
-  limit = 512,
 ): [number, number][] {
   return symmetryPoints(
-    clampBoard(x),
-    clampBoard(y),
-    BOARD_N,
-    BOARD_N,
+    clampBoard(x, boardN),
+    clampBoard(y, boardN),
+    boardN,
+    boardN,
     sym.mode,
     sym.n,
     sym.cell,
     radial,
-    limit,
+    512,
   )
 }
 
@@ -49,7 +46,8 @@ export function arrangementSymmetryPieces(
   sym: ArrangementSym,
   radial?: RadialOpts,
 ): number[] {
-  const orbit = boardOrbit(x, y, sym, radial)
+  const boardN = boardSizeOf(spec)
+  const orbit = boardOrbit(x, y, boardN, sym, radial)
   if (orbit.length === 0) return []
   const seen = new Set<number>()
   const out: number[] = []
@@ -78,10 +76,11 @@ export function arrangementSymmetryHoverPath(
   const base = arrangementHoverPath(spec, cellId)
   if (!base || sym.mode === 'none') return base
   const layer = visibleLayer(spec)
-  const arr = arrangementFor([layer])
+  const boardN = boardSizeOf(spec)
+  const arr = arrangementFor([layer], boardN)
   const face = arr.faces[cellId]
   if (!face) return base
-  const orbit = boardOrbit(face.point[0], face.point[1], sym, radial)
+  const orbit = boardOrbit(face.point[0], face.point[1], boardN, sym, radial)
   if (orbit.length <= 1) return base
   const ids: number[] = []
   const seen = new Set<number>()

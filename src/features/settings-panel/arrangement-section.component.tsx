@@ -3,15 +3,18 @@ import { useState } from 'react'
 import {
   arrangementGuidePrimitives,
   arrangementOverlayPath,
+  boardSizeOf,
+  DEFAULT_BOARD_SIZE,
   defaultsForGrid,
   GRIDS,
   gridById,
   guideTonesForGrid,
   isBinaryParam,
+  MAX_BOARD_SIZE,
+  MIN_BOARD_SIZE,
   paramsForGrid,
   type GridParamDef,
   type GuideToneChannel,
-  type UserArrangementGrid,
 } from '../../engine/arrangement/index.ts'
 import { isArrangementDoc } from '../../engine/core/doc.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
@@ -32,11 +35,13 @@ const THUMB_GRID: Record<ArrangementThumbCols, string> = {
 const THUMB_STROKE: Record<ArrangementThumbCols, number> = { 1: 2, 2: 1.6, 3: 1.25 }
 
 function thumbPath(gridId: string, params?: Record<string, number>): string {
+  const p = paramsForGrid(gridId, params ?? defaultsForGrid(gridId))
   return arrangementOverlayPath(
     arrangementGuidePrimitives({
       gridId,
-      params: paramsForGrid(gridId, params ?? defaultsForGrid(gridId)),
-      basis: [{ id: gridId, params: paramsForGrid(gridId, params ?? defaultsForGrid(gridId)) }],
+      params: p,
+      boardSize: DEFAULT_BOARD_SIZE,
+      basis: [{ id: gridId, params: p }],
     }),
   )
 }
@@ -177,40 +182,27 @@ function ArrangementGridLayersList({
   )
 }
 
-/** Grid library picker + live param editors for CreateX-style arrangement documents. */
-export function ArrangementSection() {
+function ArrangementLibraryThumbs({
+  current,
+  thumbCols,
+  onThumbCols,
+  onSelect,
+}: {
+  current: string
+  thumbCols: ArrangementThumbCols
+  onThumbCols: (n: ArrangementThumbCols) => void
+  onSelect: (gridId: string) => void
+}) {
   const { t } = useI18n()
-  const doc = useStore((s) => s.doc)
-  const setArrangementGrid = useStore((s) => s.setArrangementGrid)
-  const setArrangementParams = useStore((s) => s.setArrangementParams)
-  const saveArrangementUserGrid = useStore((s) => s.saveArrangementUserGrid)
-  const deleteArrangementUserGrid = useStore((s) => s.deleteArrangementUserGrid)
-  const deleteArrangementGridLayer = useStore((s) => s.deleteArrangementGridLayer)
-  const thumbCols = useStore((s) => s.arrangementThumbCols)
-  const setThumbCols = useStore((s) => s.setArrangementThumbCols)
-  const [saveName, setSaveName] = useState('')
-  if (!isArrangementDoc(doc) || !doc.arrangement) return null
-
-  const current = doc.arrangement.gridId
-  const params = doc.arrangement.params
-  const def = gridById(current)
-  const userGrids = doc.arrangement.userGrids ?? []
-  const gridLayers = doc.arrangement.gridLayers ?? []
   const gridClass = `grid ${THUMB_GRID[thumbCols]} gap-1.5`
   const strokeW = THUMB_STROKE[thumbCols]
-
-  const applyUser = (u: UserArrangementGrid) => {
-    setArrangementGrid(u.baseId, u.params)
-  }
-
   return (
-    <Section title={t('arrangement.section')} icon="canvas">
-      <p className="text-muted text-[10px] leading-snug">{t('arrangement.hint')}</p>
+    <>
       <div className="text-body flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px]">
         <span>{t('arrangement.thumbCols')}</span>
         <div className="flex flex-wrap gap-1">
           {THUMB_COLS.map((n) => (
-            <Chip key={n} active={thumbCols === n} onClick={() => setThumbCols(n)}>
+            <Chip key={n} active={thumbCols === n} onClick={() => onThumbCols(n)}>
               {t(`arrangement.thumbCols.${n}` as 'arrangement.thumbCols.1')}
             </Chip>
           ))}
@@ -226,7 +218,7 @@ export function ArrangementSection() {
               type="button"
               title={g.hint}
               aria-pressed={active}
-              onClick={() => setArrangementGrid(g.id)}
+              onClick={() => onSelect(g.id)}
               className={`bg-chip hover:bg-chip/80 flex flex-col gap-1 rounded-md border p-1.5 text-left transition-colors ${
                 active ? 'border-fg' : 'border-transparent'
               }`}
@@ -239,6 +231,54 @@ export function ArrangementSection() {
           )
         })}
       </div>
+    </>
+  )
+}
+
+/** Grid library picker + live param editors for CreateX-style arrangement documents. */
+export function ArrangementSection() {
+  const { t } = useI18n()
+  const doc = useStore((s) => s.doc)
+  const setArrangementGrid = useStore((s) => s.setArrangementGrid)
+  const setArrangementParams = useStore((s) => s.setArrangementParams)
+  const setArrangementBoardSize = useStore((s) => s.setArrangementBoardSize)
+  const saveArrangementUserGrid = useStore((s) => s.saveArrangementUserGrid)
+  const deleteArrangementUserGrid = useStore((s) => s.deleteArrangementUserGrid)
+  const deleteArrangementGridLayer = useStore((s) => s.deleteArrangementGridLayer)
+  const thumbCols = useStore((s) => s.arrangementThumbCols)
+  const setThumbCols = useStore((s) => s.setArrangementThumbCols)
+  const [saveName, setSaveName] = useState('')
+  if (!isArrangementDoc(doc) || !doc.arrangement) return null
+
+  const current = doc.arrangement.gridId
+  const params = doc.arrangement.params
+  const boardSize = boardSizeOf(doc.arrangement)
+  const def = gridById(current)
+  const userGrids = doc.arrangement.userGrids ?? []
+  const gridLayers = doc.arrangement.gridLayers ?? []
+  const gridClass = `grid ${THUMB_GRID[thumbCols]} gap-1.5`
+  const strokeW = THUMB_STROKE[thumbCols]
+
+  return (
+    <Section title={t('arrangement.section')} icon="canvas">
+      <p className="text-muted text-[10px] leading-snug">{t('arrangement.hint')}</p>
+      <Slider
+        label={t('arrangement.boardSize')}
+        title={t('arrangement.boardSize.desc')}
+        value={boardSize}
+        min={MIN_BOARD_SIZE}
+        max={MAX_BOARD_SIZE}
+        step={1}
+        int
+        display={(v) => `${v}×${v}`}
+        onChange={setArrangementBoardSize}
+      />
+      <ArrangementLibraryThumbs
+        current={current}
+        thumbCols={thumbCols}
+        onThumbCols={setThumbCols}
+        onSelect={(id) => setArrangementGrid(id)}
+      />
 
       {userGrids.length > 0 && (
         <div className="flex flex-col gap-1">
@@ -252,7 +292,7 @@ export function ArrangementSection() {
                 <button
                   type="button"
                   title={u.name}
-                  onClick={() => applyUser(u)}
+                  onClick={() => setArrangementGrid(u.baseId, u.params)}
                   className="flex flex-col gap-1 text-left"
                 >
                   <svg

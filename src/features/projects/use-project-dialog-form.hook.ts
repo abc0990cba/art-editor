@@ -1,6 +1,10 @@
 import { useState } from 'react'
 
-import { DEFAULT_ARRANGEMENT_GRID } from '../../engine/arrangement/index.ts'
+import {
+  boardSizeOf,
+  DEFAULT_ARRANGEMENT_GRID,
+  DEFAULT_BOARD_SIZE,
+} from '../../engine/arrangement/index.ts'
 import { isArrangementDoc, type Doc } from '../../engine/core/doc.ts'
 import { type GridType } from '../../engine/grids/index.ts'
 import { useStore } from '../../state/editor.store.ts'
@@ -15,6 +19,7 @@ function canvasKindOf(doc: Doc, editing: boolean): CanvasKind {
 
 function initialForm(mode: 'create' | 'edit', doc: Doc, projectName: string) {
   const editing = mode === 'edit'
+  const arrangement = isArrangementDoc(doc) && doc.arrangement ? doc.arrangement : null
   return {
     name: editing ? projectName : '',
     kind: canvasKindOf(doc, editing),
@@ -23,6 +28,7 @@ function initialForm(mode: 'create' | 'edit', doc: Doc, projectName: string) {
     gridType: (editing ? doc.gridType : 'square') as GridType,
     even: editing ? doc.radialEven : false,
     rotation: editing ? (doc.gridRotation ?? 0) : 0,
+    boardSize: editing && arrangement ? boardSizeOf(arrangement) : DEFAULT_BOARD_SIZE,
   }
 }
 
@@ -39,6 +45,7 @@ export function useProjectDialogForm(opts: {
   const newDoc = useStore((s) => s.newDoc)
   const newArrangementDoc = useStore((s) => s.newArrangementDoc)
   const setSize = useStore((s) => s.setSize)
+  const setArrangementBoardSize = useStore((s) => s.setArrangementBoardSize)
   const setGridType = useStore((s) => s.setGridType)
   const setGridRotation = useStore((s) => s.setGridRotation)
   const setRadialEven = useStore((s) => s.setRadialEven)
@@ -53,6 +60,7 @@ export function useProjectDialogForm(opts: {
   const [gridType, setGridTypeLocal] = useState<GridType>(init.gridType)
   const [even, setEven] = useState(init.even)
   const [rotation, setRotation] = useState(init.rotation)
+  const [boardSize, setBoardSize] = useState(init.boardSize)
 
   const finish = () => {
     if (mode === 'create' && onCreated) onCreated()
@@ -67,7 +75,9 @@ export function useProjectDialogForm(opts: {
     }
     if (kind === 'arrangement') {
       if (mode === 'create' || !isArrangementDoc(doc)) {
-        newArrangementDoc(DEFAULT_ARRANGEMENT_GRID)
+        newArrangementDoc(DEFAULT_ARRANGEMENT_GRID, boardSize)
+      } else {
+        setArrangementBoardSize(boardSize)
       }
     } else {
       if (mode === 'create' || isArrangementDoc(doc)) newDoc()
@@ -91,11 +101,13 @@ export function useProjectDialogForm(opts: {
     gridType,
     even,
     rotation,
+    boardSize,
     setCols,
     setRows,
     setGridTypeLocal,
     setEven,
     setRotation,
+    setBoardSize,
     apply,
   }
 }

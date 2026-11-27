@@ -39,7 +39,7 @@ function rectCoverage(w: number, h: number): Coverage {
 
 function coverageOf(doc: CoverageDoc): Coverage {
   if (doc.docKind === 'arrangement') {
-    const { width, height } = arrangementExtent()
+    const { width, height } = arrangementExtent(doc.arrangement)
     return rectCoverage(width, height)
   }
   const rot = (((doc.gridRotation ?? 0) % 360) + 360) % 360

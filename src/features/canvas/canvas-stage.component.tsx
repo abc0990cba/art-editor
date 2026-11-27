@@ -846,7 +846,14 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
     ctx.scale(view.zoom, view.zoom)
 
     if (symmetry.showGuides && symmetry.mode !== 'none') {
-      const guide = arrangementGuideFrame(arrangement, grid, W, H, doc.sub)
+      const guide = arrangementGuideFrame({
+        arrangement,
+        grid,
+        W,
+        H,
+        sub: doc.sub,
+        boardSize: arrangementSpec?.boardSize,
+      })
       drawGuides({ ctx, view, theme: stage, ...guide }, symmetry)
     }
 

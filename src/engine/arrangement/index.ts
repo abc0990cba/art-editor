@@ -2,7 +2,13 @@
  * Arrangement (CreateX-style) mode: guides of segments/circles cut the board into faces; painting
  * fills those faces. Geometry is adapted from Gridmark (MIT).
  */
-export { BOARD, buildArrangement } from './geometry.ts'
+export {
+  DEFAULT_BOARD_SIZE,
+  MAX_BOARD_SIZE,
+  MIN_BOARD_SIZE,
+  buildArrangement,
+  clampBoardSize,
+} from './geometry.ts'
 export {
   GRIDS,
   buildGrid,
@@ -20,6 +26,7 @@ export {
   DEFAULT_ARRANGEMENT_GRID,
   arrangementBufferDims,
   arrangementExtent,
+  boardSizeOf,
   defaultArrangementSpec,
   parseArrangementSpec,
   type ArrangementGridLayer,

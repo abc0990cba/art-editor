@@ -369,7 +369,7 @@ export function docExtent(
   h: number
 } {
   if (doc.docKind === 'arrangement') {
-    const e = arrangementExtent()
+    const e = arrangementExtent(doc.arrangement)
     return { w: e.width, h: e.height }
   }
   return docSize(doc.gridType, doc.cols, doc.rows, doc.gridRotation ?? 0)
@@ -466,9 +466,9 @@ export function defaultDoc(): Doc {
   }
 }
 
-/** Fresh arrangement document: buffer indexes basis faces on a fixed 240×240 board. */
-export function defaultArrangementDoc(gridId?: string): Doc {
-  const arrangement = defaultArrangementSpec(gridId)
+/** Fresh arrangement document: buffer indexes basis faces on the project board (default 400²). */
+export function defaultArrangementDoc(gridId?: string, boardSize?: number): Doc {
+  const arrangement = defaultArrangementSpec(gridId, boardSize)
   const dims = arrangementBufferDims(arrangement)
   const base = defaultDoc()
   return {

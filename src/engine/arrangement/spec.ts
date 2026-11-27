@@ -1,4 +1,4 @@
-import { BOARD } from './geometry.ts'
+import { BOARD, clampBoardSize, DEFAULT_BOARD_SIZE } from './geometry.ts'
 import type { GridParams } from './grid-params.ts'
 import { defaultsForGrid, GRIDS, paramsForGrid } from './grids.ts'
 import { arrangementFor, makeLayer, type ArrangementLayer } from './overlay.ts'
@@ -33,6 +33,11 @@ export interface ArrangementSpec {
   gridId: string
   /** Param overrides for the visible grid. */
   params: GridParams
+  /**
+   * Square project canvas in board units. Shared by every construction-grid layer — switching grid
+   * types never changes this; resizing the project remeshes all layers onto the new plate.
+   */
+  boardSize: number
   /** Guides that cut the live paint buffer; cells address pieces of this overlay. */
   basis: ArrangementLayer[]
   /**
@@ -55,15 +60,27 @@ export function visibleLayer(spec: ArrangementSpec): ArrangementLayer {
   return makeLayer(spec.gridId, spec.params)
 }
 
-export function defaultArrangementSpec(gridId = DEFAULT_ARRANGEMENT_GRID): ArrangementSpec {
-  const params = defaultsForGrid(gridId)
-  const layer = makeLayer(gridId, params)
-  return { gridId, params, basis: [layer] }
+/** Resolved project plate size (clamped). */
+export function boardSizeOf(spec: Pick<ArrangementSpec, 'boardSize'>): number {
+  return clampBoardSize(spec.boardSize)
 }
 
-/** Logical board size in document units (matches Gridmark BOARD). */
-export function arrangementExtent(): { width: number; height: number } {
-  return { width: BOARD, height: BOARD }
+export function defaultArrangementSpec(
+  gridId = DEFAULT_ARRANGEMENT_GRID,
+  boardSize = DEFAULT_BOARD_SIZE,
+): ArrangementSpec {
+  const params = defaultsForGrid(gridId)
+  const layer = makeLayer(gridId, params)
+  return { gridId, params, boardSize: clampBoardSize(boardSize), basis: [layer] }
+}
+
+/** Logical board size in document units for the project plate. */
+export function arrangementExtent(spec?: Pick<ArrangementSpec, 'boardSize'> | null): {
+  width: number
+  height: number
+} {
+  const n = spec ? boardSizeOf(spec) : DEFAULT_BOARD_SIZE
+  return { width: n, height: n }
 }
 
 /** Face count for the current basis — used as the paint buffer length (1×N). */
@@ -72,7 +89,7 @@ export function arrangementBufferDims(spec: ArrangementSpec): {
   rows: number
   paintCount: number
 } {
-  const faces = arrangementFor(spec.basis).faces.length
+  const faces = arrangementFor(spec.basis, boardSizeOf(spec)).faces.length
   return { cols: Math.max(1, faces), rows: 1, paintCount: Math.max(1, faces) }
 }
 
@@ -145,9 +162,13 @@ export function parseArrangementSpec(raw: unknown): ArrangementSpec | undefined 
   const userGrids = parseUserGrids(o['userGrids'])
   const gridLayers =
     parseGridLayers(o['gridLayers'], safeGrid) ?? migratePlatesToGridLayers(o['plates'], safeGrid)
+  const rawSize = o['boardSize']
+  const boardSize =
+    typeof rawSize === 'number' && Number.isFinite(rawSize) ? clampBoardSize(rawSize) : BOARD
   return {
     gridId: safeGrid,
     params,
+    boardSize,
     basis,
     ...(gridLayers ? { gridLayers } : {}),
     ...(userGrids ? { userGrids } : {}),

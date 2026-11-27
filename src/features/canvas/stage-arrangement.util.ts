@@ -1,30 +1,33 @@
 /**
- * Construction-board helpers for CanvasStage: symmetry guides sit on the fixed 240² plate, and fill
+ * Construction-board helpers for CanvasStage: symmetry guides sit on the project plate, and fill
  * stamps resolve face ids through the shared arrangement symmetry orbit.
  */
 import {
   arrangementStampPieceIds,
   arrangementSymmetryHoverPath,
-  BOARD as ARRANGEMENT_BOARD,
+  boardSizeOf,
+  DEFAULT_BOARD_SIZE,
   type ArrangementSpec,
 } from '../../engine/arrangement/index.ts'
 import type { SymmetryState } from '../../engine/core/doc.ts'
 import type { RadialOpts } from '../../engine/effects/symmetry.ts'
 import { makeGrid, type Grid } from '../../engine/grids/index.ts'
 
-/** Lattice guide context: construction boards use a square BOARD×BOARD plate. */
-export function arrangementGuideFrame(
-  arrangement: boolean,
-  grid: Grid,
-  W: number,
-  H: number,
-  sub: number,
-): { grid: Grid; W: number; H: number; sub: number } {
-  if (!arrangement) return { grid, W, H, sub }
+/** Lattice guide context: construction boards use a square boardSize×boardSize plate. */
+export function arrangementGuideFrame(opts: {
+  arrangement: boolean
+  grid: Grid
+  W: number
+  H: number
+  sub: number
+  boardSize?: number
+}): { grid: Grid; W: number; H: number; sub: number } {
+  if (!opts.arrangement) return { grid: opts.grid, W: opts.W, H: opts.H, sub: opts.sub }
+  const n = boardSizeOf({ boardSize: opts.boardSize ?? DEFAULT_BOARD_SIZE })
   return {
-    grid: makeGrid('square', ARRANGEMENT_BOARD, ARRANGEMENT_BOARD),
-    W: ARRANGEMENT_BOARD,
-    H: ARRANGEMENT_BOARD,
+    grid: makeGrid('square', n, n),
+    W: n,
+    H: n,
     sub: 1,
   }
 }

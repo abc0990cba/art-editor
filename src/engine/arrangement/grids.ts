@@ -1,9 +1,10 @@
 /**
  * The grid library.
  *
- * Every grid is a list of guide primitives on a 240×240 artboard. Guides may run past the artboard;
- * they are clipped when the grid is built. Each grid declares optional numeric params (step,
- * radius, wide/gutter, …); `build(params)` receives resolved defaults.
+ * Every grid is a list of guide primitives on the reference 240×240 artboard; runtime scales them
+ * to the project's boardSize. Guides may run past the artboard; they are clipped when the grid is
+ * built. Each grid declares optional numeric params (step, radius, wide/gutter, …); `build(params)`
+ * receives resolved defaults.
  */
 import { cellFillPrimitives, tagRole, type CellFillShape } from './cell-fills.ts'
 import { BOARD, type Circ, type Primitive, type Seg } from './geometry.ts'
