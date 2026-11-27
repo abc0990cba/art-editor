@@ -12,7 +12,7 @@ export {
   paramsForGrid,
   type GuideToneChannel,
 } from './grids.ts'
-export { paramsEqual, type GridParamDef, type GridParams } from './grid-params.ts'
+export { isBinaryParam, paramsEqual, type GridParamDef, type GridParams } from './grid-params.ts'
 export { clearArrangementCache, makeLayer, rebase, remeshCells } from './overlay.ts'
 export {
   DEFAULT_ARRANGEMENT_GRID,

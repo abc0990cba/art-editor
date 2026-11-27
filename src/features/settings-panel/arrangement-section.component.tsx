@@ -7,6 +7,7 @@ import {
   GRIDS,
   gridById,
   guideTonesForGrid,
+  isBinaryParam,
   paramsForGrid,
   type GridParamDef,
   type GuideToneChannel,
@@ -14,8 +15,20 @@ import {
 } from '../../engine/arrangement/index.ts'
 import { isArrangementDoc } from '../../engine/core/doc.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
-import { Section, Slider, TextField } from '../../shared/ui/index.tsx'
-import { arrangementGuideToneFor, useStore } from '../../state/editor.store.ts'
+import { CheckRow, Chip, Section, Slider, TextField } from '../../shared/ui/index.tsx'
+import {
+  arrangementGuideToneFor,
+  useStore,
+  type ArrangementThumbCols,
+} from '../../state/editor.store.ts'
+
+const THUMB_COLS: readonly ArrangementThumbCols[] = [1, 2, 3]
+const THUMB_GRID: Record<ArrangementThumbCols, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+}
+const THUMB_STROKE: Record<ArrangementThumbCols, number> = { 1: 2, 2: 1.6, 3: 1.25 }
 
 function thumbPath(gridId: string, params?: Record<string, number>): string {
   return arrangementOverlayPath(
@@ -40,7 +53,6 @@ function ParamSliders({
   // Hide wide/gutter/*Narrow when alt is off; hide step when alt is on.
   const altOn = (values['alt'] ?? 0) >= 0.5
   const hasAlt = defs.some((x) => x.id === 'alt')
-  const cornerStyle = Math.round(values['cornerStyle'] ?? 0)
   const narrowIds = new Set(['wide', 'gutter', 'innerNarrow', 'roundNarrow', 'cornerNarrow'])
   const visible = defs.filter((d) => {
     if (narrowIds.has(d.id)) return altOn || !hasAlt
@@ -49,28 +61,30 @@ function ParamSliders({
     if (d.id === 'radius' || d.id === 'radiusNarrow' || d.id === 'shape') return false
     return true
   })
-  const labelFor = (d: GridParamDef): string => {
-    if (d.id === 'cornerStyle') {
-      return cornerStyle >= 1
-        ? t('arrangement.param.cornerStyle.apple')
-        : t('arrangement.param.cornerStyle.round')
-    }
-    return t(d.labelKey as 'arrangement.param.step')
-  }
+  const labelFor = (d: GridParamDef): string => t(d.labelKey as 'arrangement.param.step')
   return (
     <div className="flex flex-col gap-1.5">
-      {visible.map((d) => (
-        <Slider
-          key={d.id}
-          label={labelFor(d)}
-          value={values[d.id] ?? d.default}
-          min={d.min}
-          max={d.max}
-          step={d.step}
-          int={d.step >= 1}
-          onChange={(v) => onChange(d.id, v)}
-        />
-      ))}
+      {visible.map((d) =>
+        isBinaryParam(d) ? (
+          <CheckRow
+            key={d.id}
+            label={labelFor(d)}
+            checked={(values[d.id] ?? d.default) >= 0.5}
+            onChange={(v) => onChange(d.id, v ? 1 : 0)}
+          />
+        ) : (
+          <Slider
+            key={d.id}
+            label={labelFor(d)}
+            value={values[d.id] ?? d.default}
+            min={d.min}
+            max={d.max}
+            step={d.step}
+            int={d.step >= 1}
+            onChange={(v) => onChange(d.id, v)}
+          />
+        ),
+      )}
     </div>
   )
 }
@@ -114,6 +128,8 @@ export function ArrangementSection() {
   const setArrangementParams = useStore((s) => s.setArrangementParams)
   const saveArrangementUserGrid = useStore((s) => s.saveArrangementUserGrid)
   const deleteArrangementUserGrid = useStore((s) => s.deleteArrangementUserGrid)
+  const thumbCols = useStore((s) => s.arrangementThumbCols)
+  const setThumbCols = useStore((s) => s.setArrangementThumbCols)
   const [saveName, setSaveName] = useState('')
   if (!isArrangementDoc(doc) || !doc.arrangement) return null
 
@@ -121,6 +137,8 @@ export function ArrangementSection() {
   const params = doc.arrangement.params
   const def = gridById(current)
   const userGrids = doc.arrangement.userGrids ?? []
+  const gridClass = `grid ${THUMB_GRID[thumbCols]} gap-1.5`
+  const strokeW = THUMB_STROKE[thumbCols]
 
   const applyUser = (u: UserArrangementGrid) => {
     setArrangementGrid(u.baseId, u.params)
@@ -129,7 +147,17 @@ export function ArrangementSection() {
   return (
     <Section title={t('arrangement.section')} icon="canvas">
       <p className="text-muted text-[10px] leading-snug">{t('arrangement.hint')}</p>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="text-body flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px]">
+        <span>{t('arrangement.thumbCols')}</span>
+        <div className="flex flex-wrap gap-1">
+          {THUMB_COLS.map((n) => (
+            <Chip key={n} active={thumbCols === n} onClick={() => setThumbCols(n)}>
+              {t(`arrangement.thumbCols.${n}` as 'arrangement.thumbCols.1')}
+            </Chip>
+          ))}
+        </div>
+      </div>
+      <div className={gridClass}>
         {GRIDS.map((g) => {
           const active = g.id === current
           const d = thumbPath(g.id)
@@ -145,7 +173,7 @@ export function ArrangementSection() {
               }`}
             >
               <svg viewBox="0 0 240 240" className="text-muted aspect-square w-full" aria-hidden>
-                <path d={d} fill="none" stroke="currentColor" strokeWidth={1.25} />
+                <path d={d} fill="none" stroke="currentColor" strokeWidth={strokeW} />
               </svg>
               <span className="text-body truncate text-[9px] leading-tight">{g.name}</span>
             </button>
@@ -156,7 +184,7 @@ export function ArrangementSection() {
       {userGrids.length > 0 && (
         <div className="flex flex-col gap-1">
           <p className="text-muted text-[10px]">{t('arrangement.userGrids')}</p>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className={gridClass}>
             {userGrids.map((u) => (
               <div
                 key={u.id}
@@ -177,7 +205,7 @@ export function ArrangementSection() {
                       d={thumbPath(u.baseId, u.params)}
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth={1.25}
+                      strokeWidth={strokeW}
                     />
                   </svg>
                   <span className="text-body truncate text-[9px] leading-tight">{u.name}</span>

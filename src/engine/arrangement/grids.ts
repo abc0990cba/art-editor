@@ -115,10 +115,10 @@ const pRoundNarrow = (def = 0, max = 80): GridParamDef => ({
   step: 0.5,
   default: def,
 })
-/** 0 = circular arcs on the inner square, 1 = apple / wapple continuous corners */
+/** 0 = circular arcs on the inner square, 1 = apple / wapple continuous corners (checkbox). */
 const pCornerStyle = (def = 0): GridParamDef => ({
   id: 'cornerStyle',
-  labelKey: 'arrangement.param.cornerStyle',
+  labelKey: 'arrangement.param.cornerStyle.apple',
   min: 0,
   max: 1,
   step: 1,

@@ -51,6 +51,20 @@ const GRID_KEY = 'glyph.grid'
 const EMPHASIS_KEY = 'glyph.gridEmphasis'
 const DIFFUSION_KEY = 'glyph.diffusionGuides'
 const ARR_GUIDE_KEY = 'glyph.arrangementGuideTones'
+const ARR_THUMB_COLS_KEY = 'glyph.arrangementThumbCols'
+
+/** How many arrangement grid thumbnails per row in the settings panel (1 = largest). */
+export type ArrangementThumbCols = 1 | 2 | 3
+
+function initialArrangementThumbCols(): ArrangementThumbCols {
+  try {
+    const v = Number(localStorage.getItem(ARR_THUMB_COLS_KEY))
+    if (v === 1 || v === 2 || v === 3) return v
+  } catch {
+    /* ignore */
+  }
+  return 3
+}
 
 /** Per-grid-id guide tone overrides (missing grids use defaults). */
 export type ArrangementGuideTones = Record<string, ArrangementGuideTone>
@@ -186,6 +200,9 @@ export interface UiSlice {
   /** Per-pattern arrangement guide opacity (keyed by grid id) */
   arrangementGuideTones: ArrangementGuideTones
   setArrangementGuideTone: (gridId: string, partial: Partial<ArrangementGuideTone>) => void
+  /** Arrangement library thumbnails per row (1 / 2 / 3) */
+  arrangementThumbCols: ArrangementThumbCols
+  setArrangementThumbCols: (cols: ArrangementThumbCols) => void
   /** Metaball diffusion aids: threshold contour, half-cell grid and kernel ring */
   showDiffusionGuides: boolean
   /** Left tool rail is expanded (names shown); false = collapsed to icon-only strip */
@@ -249,6 +266,7 @@ export function createUiSlice({ set }: SliceApi): UiSlice {
     showGrid: initialShowGrid(),
     gridEmphasis: initialGridEmphasis(),
     arrangementGuideTones: initialArrangementGuideTones(),
+    arrangementThumbCols: initialArrangementThumbCols(),
     showDiffusionGuides: initialDiffusionGuides(),
     railOpen: initialRailOpen(),
     panelCollapsed: initialPanelCollapsed(),
@@ -316,6 +334,15 @@ export function createUiSlice({ set }: SliceApi): UiSlice {
         }
         return { arrangementGuideTones }
       }),
+    setArrangementThumbCols: (cols) => {
+      const arrangementThumbCols: ArrangementThumbCols = cols === 1 || cols === 2 ? cols : 3
+      try {
+        localStorage.setItem(ARR_THUMB_COLS_KEY, String(arrangementThumbCols))
+      } catch {
+        /* ignore */
+      }
+      set({ arrangementThumbCols })
+    },
     togglePanelCollapsed: () => set((s) => ({ panelCollapsed: !s.panelCollapsed })),
     toggleFab: () =>
       set((s) => {

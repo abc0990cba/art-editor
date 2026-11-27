@@ -62,6 +62,7 @@ import {
   createUiSlice,
   type ArrangementGuideTone,
   type ArrangementGuideTones,
+  type ArrangementThumbCols,
   type ResolvedTheme,
   type ThemePref,
 } from './ui.slice.ts'
@@ -73,6 +74,7 @@ export type { PenDraft } from './pen.slice.ts'
 export type {
   ArrangementGuideTone,
   ArrangementGuideTones,
+  ArrangementThumbCols,
   ThemePref,
   ResolvedTheme,
 } from './ui.slice.ts'
@@ -110,6 +112,8 @@ export interface State {
   gridEmphasis: number
   /** Per-pattern arrangement guide opacity (keyed by grid id) */
   arrangementGuideTones: ArrangementGuideTones
+  /** Arrangement library thumbnails per row (1 / 2 / 3) */
+  arrangementThumbCols: ArrangementThumbCols
   /** Metaball diffusion aids: threshold contour, half-cell grid and kernel ring */
   showDiffusionGuides: boolean
   /** On: picking a palette recolors the canvas; off: it only offers colors to paint with */
@@ -353,6 +357,7 @@ export interface State {
   setShowGrid: (v: boolean) => void
   setGridEmphasis: (v: number) => void
   setArrangementGuideTone: (gridId: string, partial: Partial<ArrangementGuideTone>) => void
+  setArrangementThumbCols: (cols: ArrangementThumbCols) => void
   setShowDiffusionGuides: (v: boolean) => void
   setPaletteAutoApply: (v: boolean) => void
   toggleRail: () => void

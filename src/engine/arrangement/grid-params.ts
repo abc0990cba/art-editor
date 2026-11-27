@@ -12,6 +12,11 @@ export interface GridParamDef {
   default: number
 }
 
+/** 0/1 toggles (step 1 on [0, 1]) — rendered as checkboxes, not sliders. */
+export function isBinaryParam(d: GridParamDef): boolean {
+  return d.min === 0 && d.max === 1 && d.step === 1
+}
+
 /** Merge stored overrides onto the grid's declared defaults and clamp. */
 export function resolveParams(
   defs: readonly GridParamDef[] | undefined,
