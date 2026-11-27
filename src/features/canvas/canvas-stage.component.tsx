@@ -13,7 +13,7 @@ import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
 import { viewOffscreen } from '../../shared/lib/canvas-view-math.util.ts'
 import { FitCanvasButton } from '../../shared/ui/fit-button.component.tsx'
 import { ZoomControls } from '../../shared/ui/zoom-controls.component.tsx'
-import { useStore } from '../../state/editor.store.ts'
+import { arrangementGuideToneFor, useStore } from '../../state/editor.store.ts'
 import {
   ANTS_SPEED,
   SCROLLBAR,
@@ -24,14 +24,8 @@ import {
   type DragState,
   type Hover,
 } from './canvas-stage.util.ts'
-import { diffusionContourPath, hoverCellCenter, strokeKernelRing } from './diffusion-guides.util.ts'
+import { hoverCellCenter, strokeKernelRing } from './diffusion-guides.util.ts'
 import { drawToolHover } from './draw-tool-hover.util.ts'
-import {
-  arrangementGridLinePaths,
-  cellPolygonOverlayPath,
-  modularOverlayPath,
-  squareGridLines,
-} from './grid-overlay.util.ts'
 import { ScopeHint } from './scope-hint.component.tsx'
 import { clickSelectionIds } from './select-hit.util.ts'
 import { SelectionActions } from './selection-actions.component.tsx'
@@ -55,6 +49,7 @@ import { useCanvasView, useScrollbarDrag } from './use-canvas-view.hook.ts'
 import { useOutlineCache } from './use-outline-cache.hook.ts'
 import { usePenTool } from './use-pen-tool.hook.ts'
 import { useSelectionTransform } from './use-selection-transform.hook.ts'
+import { useStageGridPaths } from './use-stage-grid-paths.hook.ts'
 
 export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void } = {}) {
   const { t } = useI18n()
@@ -69,6 +64,7 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
   const concentricRadii = useStore((s) => s.concentricRadii)
   const showGrid = useStore((s) => s.showGrid)
   const gridEmphasis = useStore((s) => s.gridEmphasis)
+  const guideTones = useStore((s) => s.arrangementGuideTones)
   const showDiffusionGuides = useStore((s) => s.showDiffusionGuides)
   const fillAt = useStore((s) => s.fillAt)
   const paintFillRegion = useStore((s) => s.paintFillRegion)
@@ -749,34 +745,20 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
     if (tool !== 'pen') penRef.current.onToolChange()
   }, [tool, pendingLink])
 
-  // modular / non-square overlay (arrangement strokes via gridLinePaths)
-  const gridOverlayPath = useMemo(() => {
-    if (arrangement) return null
-    if (modular && modularGrid) return modularOverlayPath(modularGrid)
-    return isSquare ? null : cellPolygonOverlayPath(grid)
-  }, [arrangement, modular, modularGrid, isSquare, grid])
-
-  const showDiffusion = showDiffusionGuides && doc.renderMode === 'metaball'
-
-  // lattice lines, or arrangement multi-tone guides (tracks / corners / centres)
-  const gridLinePaths = useMemo(() => {
-    if (arrangement && arrangementSpec) return arrangementGridLinePaths(arrangementSpec)
-    if (!isSquare) return null
-    return squareGridLines({
-      bw,
-      bh,
-      sub: doc.sub,
-      w: extent.w,
-      h: extent.h,
-      emphasis: gridEmphasis,
-      half: showDiffusion,
-    })
-  }, [arrangement, arrangementSpec, isSquare, bw, bh, doc.sub, extent, gridEmphasis, showDiffusion])
-
-  const contourPath = useMemo(
-    () => (showDiffusion ? diffusionContourPath(doc) : null),
-    [showDiffusion, doc],
-  )
+  const { gridOverlayPath, gridLinePaths, contourPath, showDiffusion } = useStageGridPaths({
+    arrangement,
+    arrangementSpec,
+    modular,
+    modularGrid,
+    isSquare,
+    grid,
+    doc,
+    bw,
+    bh,
+    extent,
+    gridEmphasis,
+    showDiffusionGuides,
+  })
 
   // selection/hover contours (marching squares over the owned cells), cached per doc
   const cachedOutline = useOutlineCache(doc, bw, bh)
@@ -806,6 +788,9 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
       gridOverlayPath,
       contourPath,
       showDiffusion,
+      arrangementGuideTone: arrangementSpec
+        ? arrangementGuideToneFor(guideTones, arrangementSpec.gridId)
+        : undefined,
       tool,
       isDrawStroke: drag.current?.kind === 'draw',
       staging: stagingRef,
@@ -828,6 +813,8 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
     gridLinePaths,
     contourPath,
     showDiffusion,
+    arrangementSpec,
+    guideTones,
     extent,
   ])
 

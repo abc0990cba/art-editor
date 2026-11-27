@@ -3,7 +3,15 @@
  * fills those faces. Geometry is adapted from Gridmark (MIT).
  */
 export { buildArrangement } from './geometry.ts'
-export { GRIDS, buildGrid, defaultsForGrid, gridById, paramsForGrid } from './grids.ts'
+export {
+  GRIDS,
+  buildGrid,
+  defaultsForGrid,
+  gridById,
+  guideTonesForGrid,
+  paramsForGrid,
+  type GuideToneChannel,
+} from './grids.ts'
 export { paramsEqual, type GridParamDef, type GridParams } from './grid-params.ts'
 export { clearArrangementCache, makeLayer, rebase, remeshCells } from './overlay.ts'
 export {

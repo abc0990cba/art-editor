@@ -550,7 +550,8 @@
           // 1069→1071: modularGrid passed into drawToolHover (2026-11)
           // 1071→1085: arrangement face paint / overlay / hover (2026-11)
           // 1085→1082: arrangement multi-tone guides extracted to grid-overlay (2026-11)
-          "max": 1082,
+          // 1082→1072: grid path memos → use-stage-grid-paths hook (2026-11)
+          "max": 1072,
           "skipComments": true,
           "skipBlankLines": true
         }

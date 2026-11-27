@@ -84,7 +84,9 @@ export function ensureBackground(
 
 export function ensureGrid(p: StagePaintParams, size: { dpr: number; w: number; h: number }): void {
   const { gridOn, diffusionOn } = gridVisibility(p)
-  const gridKey = `${viewKeyOf(p, size)}|${p.resolvedTheme}|${gridOn ? 1 : 0}${diffusionOn ? 1 : 0}|${pathId(p.gridLinePaths)}|${pathId(p.gridOverlayPath)}|${pathId(p.contourPath)}`
+  const tone = p.arrangementGuideTone
+  const toneKey = tone ? `|t${tone.tracks}|c${tone.corners}|n${tone.centers}` : ''
+  const gridKey = `${viewKeyOf(p, size)}|${p.resolvedTheme}|${gridOn ? 1 : 0}${diffusionOn ? 1 : 0}|${pathId(p.gridLinePaths)}|${pathId(p.gridOverlayPath)}|${pathId(p.contourPath)}${toneKey}`
   if (p.state.gridKey === gridKey) return
   p.state.gridKey = gridKey
   if (!gridOn && !diffusionOn) {
@@ -108,24 +110,30 @@ export function ensureGrid(p: StagePaintParams, size: { dpr: number; w: number; 
 function strokeGridPaths(p: StagePaintParams, g: CanvasRenderingContext2D, gridOn: boolean): void {
   if (!gridOn) return
   if (p.doc.docKind === 'arrangement' && p.gridLinePaths) {
-    // Multi-tone arrangement guides: tracks / corner circles / centre fills — thicker + distinct.
+    // Multi-tone arrangement guides: tracks / corner circles / inner square — user-tunable opacity.
     const lp = p.gridLinePaths
     const z = p.view.zoom
+    const tone = p.arrangementGuideTone ?? { tracks: 0.85, corners: 0.7, centers: 0.95 }
     g.lineJoin = 'round'
     g.lineCap = 'round'
+    g.save()
+    g.globalAlpha = tone.tracks
     g.strokeStyle = p.stage.gridMajor
     g.lineWidth = 2 / z
     g.stroke(lp.cell)
     if (lp.pixel) {
+      g.globalAlpha = tone.corners
       g.strokeStyle = p.stage.pixelLine
       g.lineWidth = 1.6 / z
       g.stroke(lp.pixel)
     }
     if (lp.major) {
+      g.globalAlpha = tone.centers
       g.strokeStyle = p.stage.guide
       g.lineWidth = 1.85 / z
       g.stroke(lp.major)
     }
+    g.restore()
     return
   }
   if (p.gridLinePaths) {

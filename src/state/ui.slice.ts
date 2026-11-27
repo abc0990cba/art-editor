@@ -1,5 +1,8 @@
+import { resolveGuideTone, type ArrangementGuideTone } from '../engine/arrangement/guide-tones.ts'
 import { clampPngSide } from '../engine/output/png.ts'
 import type { State } from './editor.store.ts'
+
+export type { ArrangementGuideTone }
 
 export type ThemePref =
   | 'dark'
@@ -47,6 +50,46 @@ const FAB_KEY = 'glyph.fab'
 const GRID_KEY = 'glyph.grid'
 const EMPHASIS_KEY = 'glyph.gridEmphasis'
 const DIFFUSION_KEY = 'glyph.diffusionGuides'
+const ARR_GUIDE_KEY = 'glyph.arrangementGuideTones'
+
+/** Per-grid-id guide tone overrides (missing grids use defaults). */
+export type ArrangementGuideTones = Record<string, ArrangementGuideTone>
+
+function parseTone(raw: unknown): ArrangementGuideTone | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  if (typeof o['tracks'] !== 'number' && typeof o['corners'] !== 'number') return null
+  return resolveGuideTone(o as Partial<ArrangementGuideTone>)
+}
+
+function initialArrangementGuideTones(): ArrangementGuideTones {
+  try {
+    const raw = localStorage.getItem(ARR_GUIDE_KEY)
+    if (!raw) return {}
+    const o = JSON.parse(raw) as Record<string, unknown>
+    // Legacy flat tone → seed under "*" as a soft default for every pattern.
+    if (typeof o['tracks'] === 'number' || typeof o['centers'] === 'number') {
+      const flat = parseTone(o)
+      return flat ? { '*': flat } : {}
+    }
+    const out: ArrangementGuideTones = {}
+    for (const [id, v] of Object.entries(o)) {
+      const tone = parseTone(v)
+      if (tone) out[id] = tone
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+/** Resolved tone for a pattern: per-grid override → legacy "*" → built-in defaults. */
+export function arrangementGuideToneFor(
+  tones: ArrangementGuideTones,
+  gridId: string,
+): ArrangementGuideTone {
+  return resolveGuideTone({ ...tones['*'], ...tones[gridId] })
+}
 
 function initialThemePref(): ThemePref {
   try {
@@ -140,6 +183,9 @@ export interface UiSlice {
   /** Graph-paper major lines every N cells on the square grid; 0/1 = off */
   gridEmphasis: number
   setGridEmphasis: (v: number) => void
+  /** Per-pattern arrangement guide opacity (keyed by grid id) */
+  arrangementGuideTones: ArrangementGuideTones
+  setArrangementGuideTone: (gridId: string, partial: Partial<ArrangementGuideTone>) => void
   /** Metaball diffusion aids: threshold contour, half-cell grid and kernel ring */
   showDiffusionGuides: boolean
   /** Left tool rail is expanded (names shown); false = collapsed to icon-only strip */
@@ -202,6 +248,7 @@ export function createUiSlice({ set }: SliceApi): UiSlice {
     resolvedTheme: resolvedTheme(initialThemePref()),
     showGrid: initialShowGrid(),
     gridEmphasis: initialGridEmphasis(),
+    arrangementGuideTones: initialArrangementGuideTones(),
     showDiffusionGuides: initialDiffusionGuides(),
     railOpen: initialRailOpen(),
     panelCollapsed: initialPanelCollapsed(),
@@ -257,6 +304,18 @@ export function createUiSlice({ set }: SliceApi): UiSlice {
       }
       set({ gridEmphasis: v })
     },
+    setArrangementGuideTone: (gridId, partial) =>
+      set((s) => {
+        const prev = arrangementGuideToneFor(s.arrangementGuideTones, gridId)
+        const next = resolveGuideTone({ ...prev, ...partial })
+        const arrangementGuideTones = { ...s.arrangementGuideTones, [gridId]: next }
+        try {
+          localStorage.setItem(ARR_GUIDE_KEY, JSON.stringify(arrangementGuideTones))
+        } catch {
+          /* ignore */
+        }
+        return { arrangementGuideTones }
+      }),
     togglePanelCollapsed: () => set((s) => ({ panelCollapsed: !s.panelCollapsed })),
     toggleFab: () =>
       set((s) => {

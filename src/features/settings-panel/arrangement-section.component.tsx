@@ -6,14 +6,16 @@ import {
   defaultsForGrid,
   GRIDS,
   gridById,
+  guideTonesForGrid,
   paramsForGrid,
   type GridParamDef,
+  type GuideToneChannel,
   type UserArrangementGrid,
 } from '../../engine/arrangement/index.ts'
 import { isArrangementDoc } from '../../engine/core/doc.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
 import { Section, Slider, TextField } from '../../shared/ui/index.tsx'
-import { useStore } from '../../state/editor.store.ts'
+import { arrangementGuideToneFor, useStore } from '../../state/editor.store.ts'
 
 function thumbPath(gridId: string, params?: Record<string, number>): string {
   return arrangementOverlayPath(
@@ -39,12 +41,11 @@ function ParamSliders({
   const altOn = (values['alt'] ?? 0) >= 0.5
   const hasAlt = defs.some((x) => x.id === 'alt')
   const cornerStyle = Math.round(values['cornerStyle'] ?? 0)
+  const narrowIds = new Set(['wide', 'gutter', 'innerNarrow', 'roundNarrow', 'cornerNarrow'])
   const visible = defs.filter((d) => {
-    if (d.id === 'wide' || d.id === 'gutter' || d.id === 'cornerNarrow') {
-      return altOn || !hasAlt
-    }
+    if (narrowIds.has(d.id)) return altOn || !hasAlt
     if (d.id === 'step' && hasAlt) return !altOn
-    // legacy circle-radius knobs stay hidden — corner radius owns the fill now
+    // legacy circle-radius knobs stay hidden — inner/round/corner own the fill now
     if (d.id === 'radius' || d.id === 'radiusNarrow' || d.id === 'shape') return false
     return true
   })
@@ -68,6 +69,37 @@ function ParamSliders({
           step={d.step}
           int={d.step >= 1}
           onChange={(v) => onChange(d.id, v)}
+        />
+      ))}
+    </div>
+  )
+}
+
+function GuideToneSliders({ gridId }: { gridId: string }) {
+  const { t } = useI18n()
+  const tones = useStore((s) => s.arrangementGuideTones)
+  const setTone = useStore((s) => s.setArrangementGuideTone)
+  const channels: readonly GuideToneChannel[] = guideTonesForGrid(gridId)
+  const tone = arrangementGuideToneFor(tones, gridId)
+  if (channels.length === 0) return null
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-muted text-[10px]">{t('arrangement.guides')}</p>
+      {channels.map((ch) => (
+        <Slider
+          key={ch.role}
+          label={t(ch.labelKey as 'arrangement.guides.tracks')}
+          value={
+            tone[ch.role === 'track' ? 'tracks' : ch.role === 'corner' ? 'corners' : 'centers']
+          }
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v) =>
+            setTone(gridId, {
+              [ch.role === 'track' ? 'tracks' : ch.role === 'corner' ? 'corners' : 'centers']: v,
+            })
+          }
         />
       ))}
     </div>
@@ -172,6 +204,8 @@ export function ArrangementSection() {
           onChange={(id, v) => setArrangementParams({ [id]: v })}
         />
       )}
+
+      <GuideToneSliders gridId={current} />
 
       <div className="flex flex-wrap items-end gap-1.5">
         <div className="min-w-0 flex-1">

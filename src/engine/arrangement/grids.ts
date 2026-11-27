@@ -8,8 +8,19 @@
 import { cellFillPrimitives, tagRole, type CellFillShape } from './cell-fills.ts'
 import { BOARD, type Circ, type Primitive, type Seg } from './geometry.ts'
 import { defaultParams, resolveParams, type GridParamDef, type GridParams } from './grid-params.ts'
+import {
+  ensureGuideRoles,
+  TONE_CIRCLES,
+  TONE_CIRCLES_IN_SQUARES,
+  TONE_LINES,
+  TONE_LINES_CIRCLES,
+  TONE_LINES_RINGS,
+  TONE_SPOKES_RINGS,
+  type GuideToneChannel,
+} from './guide-tones.ts'
 
 export type GridFamily = 'straight' | 'round' | 'radial'
+export type { GuideToneChannel }
 
 export interface GridDef {
   /** Stable id. It is stored in saved drawings, so never rename it. */
@@ -19,6 +30,8 @@ export interface GridDef {
   /** One line on what the grid is good for. */
   hint: string
   params?: GridParamDef[]
+  /** Overlay brightness channels for this pattern (which guide roles the user can tune). */
+  guideTones?: readonly GuideToneChannel[]
   build: (params: GridParams) => Primitive[]
 }
 
@@ -68,7 +81,41 @@ const pRadius = (def: number, max = 80): GridParamDef => ({
   step: 0.5,
   default: def,
 })
-/** 0 = circular corner arcs, 1 = apple / wapple continuous corners */
+/** Inner square side as a fraction of the cell (0 → gone, 1 → fills the cell). */
+const pInner = (def = 0.85): GridParamDef => ({
+  id: 'inner',
+  labelKey: 'arrangement.param.inner',
+  min: 0,
+  max: 1,
+  step: 0.01,
+  default: def,
+})
+const pInnerNarrow = (def = 0.85): GridParamDef => ({
+  id: 'innerNarrow',
+  labelKey: 'arrangement.param.innerNarrow',
+  min: 0,
+  max: 1,
+  step: 0.01,
+  default: def,
+})
+/** Corner radius of the inner square (board units). */
+const pRound = (def = 0, max = 80): GridParamDef => ({
+  id: 'round',
+  labelKey: 'arrangement.param.round',
+  min: 0,
+  max,
+  step: 0.5,
+  default: def,
+})
+const pRoundNarrow = (def = 0, max = 80): GridParamDef => ({
+  id: 'roundNarrow',
+  labelKey: 'arrangement.param.roundNarrow',
+  min: 0,
+  max,
+  step: 0.5,
+  default: def,
+})
+/** 0 = circular arcs on the inner square, 1 = apple / wapple continuous corners */
 const pCornerStyle = (def = 0): GridParamDef => ({
   id: 'cornerStyle',
   labelKey: 'arrangement.param.cornerStyle',
@@ -77,6 +124,7 @@ const pCornerStyle = (def = 0): GridParamDef => ({
   step: 1,
   default: def,
 })
+/** Cell corner-circle radius (board units); clamped to half the cell at build time. */
 const pCorner = (def: number, max = 80): GridParamDef => ({
   id: 'corner',
   labelKey: 'arrangement.param.corner',
@@ -186,18 +234,24 @@ export function trackSquares(wide: number, gutter: number): Seg[] {
   return out
 }
 
+export interface TrackFillOpts {
+  wide: number
+  gutter: number
+  shape: CellFillShape
+  inner: number
+  innerNarrow: number
+  round: number
+  roundNarrow: number
+  corner: number
+  cornerNarrow: number
+}
+
 /**
- * Fill guides for every track cell, including rectangular corridors. Wide×wide uses sizeWide; any
- * cell that touches a gutter uses sizeNarrow. Each cell: 4 corner circles + 1 centre figure.
+ * Fill guides for every track cell, including rectangular corridors. Wide×wide uses the wide knobs;
+ * any cell that touches a gutter uses the narrow knobs.
  */
-export function trackCellFills(
-  wide: number,
-  gutter: number,
-  shape: CellFillShape,
-  sizeWide: number,
-  sizeNarrow: number,
-): Primitive[] {
-  const spans = trackSpans(wide, gutter)
+export function trackCellFills(o: TrackFillOpts): Primitive[] {
+  const spans = trackSpans(o.wide, o.gutter)
   const out: Primitive[] = []
   for (const row of spans) {
     for (const col of spans) {
@@ -205,8 +259,18 @@ export function trackCellFills(
       const ch = row.end - row.start
       if (cw < 1e-6 || ch < 1e-6) continue
       const wideCell = col.kind === 'wide' && row.kind === 'wide'
-      const size = wideCell ? sizeWide : sizeNarrow
-      out.push(...cellFillPrimitives({ x: col.start, y: row.start, w: cw, h: ch, shape, size }))
+      out.push(
+        ...cellFillPrimitives({
+          x: col.start,
+          y: row.start,
+          w: cw,
+          h: ch,
+          shape: o.shape,
+          inner: wideCell ? o.inner : o.innerNarrow,
+          round: wideCell ? o.round : o.roundNarrow,
+          corner: wideCell ? o.corner : o.cornerNarrow,
+        }),
+      )
     }
   }
   return out
@@ -274,6 +338,7 @@ export const GRIDS: GridDef[] = [
     family: 'straight',
     hint: 'Pixel marks and blocky letterforms. Toggle alt for wide/gutter tracks.',
     params: squareParams,
+    guideTones: TONE_LINES,
     build: (p) => squareGuides(p),
   },
   {
@@ -282,6 +347,7 @@ export const GRIDS: GridDef[] = [
     family: 'straight',
     hint: 'The square grid at a finer pitch for more detail.',
     params: [pAlt(0), pStep(10), pWide(14), pGutter(6)],
+    guideTones: TONE_LINES,
     build: (p) => squareGuides(p),
   },
   {
@@ -290,6 +356,7 @@ export const GRIDS: GridDef[] = [
     family: 'straight',
     hint: 'Squares cut by both diagonals. Arrows, chevrons, folded ribbons.',
     params: [pStep(30)],
+    guideTones: TONE_LINES,
     build: (p) => crossed(p['step'] ?? 30),
   },
   {
@@ -298,6 +365,7 @@ export const GRIDS: GridDef[] = [
     family: 'straight',
     hint: 'A square grid turned 45 degrees.',
     params: [pStep(20)],
+    guideTones: TONE_LINES,
     build: (p) => {
       const step = (p['step'] ?? 20) / Math.SQRT2
       return [...parallels(45, step), ...parallels(135, step)]
@@ -309,6 +377,7 @@ export const GRIDS: GridDef[] = [
     family: 'straight',
     hint: 'Equilateral triangles. Hexagons, stars and faceted shapes.',
     params: [pStep(20)],
+    guideTones: TONE_LINES,
     build: (p) => triangleLines(p['step'] ?? 20),
   },
   {
@@ -317,6 +386,7 @@ export const GRIDS: GridDef[] = [
     family: 'straight',
     hint: 'The triangle grid on its side, for cubes and 3D lettering.',
     params: [pStep(20)],
+    guideTones: TONE_LINES,
     build: (p) => {
       const h = ((p['step'] ?? 20) * SQRT3) / 2
       return [...parallels(90, h), ...parallels(30, h), ...parallels(150, h)]
@@ -328,6 +398,7 @@ export const GRIDS: GridDef[] = [
     family: 'straight',
     hint: 'Hexagon cells.',
     params: [pStep(14)],
+    guideTones: TONE_LINES,
     build: (p) => {
       const side = p['step'] ?? 14
       return hexCentres(side).flatMap(([x, y]) => polygon(hexCorners(x, y, side)))
@@ -339,6 +410,7 @@ export const GRIDS: GridDef[] = [
     family: 'straight',
     hint: 'Hexagons split into three rhombi. Reads as stacked cubes.',
     params: [pStep(20)],
+    guideTones: TONE_LINES,
     build: (p) => {
       const side = p['step'] ?? 20
       return hexCentres(side).flatMap(([x, y]) => {
@@ -358,6 +430,7 @@ export const GRIDS: GridDef[] = [
     family: 'straight',
     hint: 'Offset courses of 2:1 bricks.',
     params: [pStep(15)],
+    guideTones: TONE_LINES,
     build: (p) => {
       const h = p['step'] ?? 15
       const w = h * 2
@@ -377,6 +450,7 @@ export const GRIDS: GridDef[] = [
     family: 'straight',
     hint: 'Octagons with small squares between them.',
     params: [pStep(40)],
+    guideTones: TONE_LINES,
     build: (p) => {
       const pitch = p['step'] ?? 40
       const a = pitch / (1 + Math.SQRT2) / 2
@@ -404,28 +478,47 @@ export const GRIDS: GridDef[] = [
     id: 'circles-in-squares',
     name: 'Circles in squares',
     family: 'round',
-    hint: 'Centre circle/square plus four corner circles per cell (incl. corridors). Wide/narrow corner radii.',
+    hint: 'Inner square (size + rounding) plus four corner circles per cell, including corridors.',
+    guideTones: TONE_CIRCLES_IN_SQUARES,
     params: [
       pAlt(0),
       pStep(20),
       pWide(24),
       pGutter(10),
+      pInner(0.85),
+      pInnerNarrow(0.85),
+      pRound(0),
+      pRoundNarrow(0),
       pCornerStyle(0),
-      pCorner(10),
-      pCornerNarrow(4),
+      pCorner(8),
+      pCornerNarrow(3),
     ],
     build: (p) => {
-      // Track/square borders — separate overlay tone from fills.
       const guides = tagRole(squareGuides(p), 'track')
-      // 0 = circular centre + corner circles; 1 = wapple centre. Legacy shape=2 → wapple.
+      // 0 = circular arcs on the inner square; 1 = wapple. Legacy shape=2 → wapple.
       const wapple = Math.round(p['cornerStyle'] ?? 0) >= 1 || Math.round(p['shape'] ?? 0) >= 2
       const fillShape: CellFillShape = wapple ? 2 : 1
-      const sizeWide = p['corner'] ?? 10
-      const sizeNarrow = p['cornerNarrow'] ?? 4
+      // Legacy: when `inner` is absent, fall back to a near-full square (not a circle).
+      const inner = p['inner'] ?? 0.85
+      const innerNarrow = p['innerNarrow'] ?? inner
+      const round = p['round'] ?? 0
+      const roundNarrow = p['roundNarrow'] ?? round
+      const corner = p['corner'] ?? 8
+      const cornerNarrow = p['cornerNarrow'] ?? 3
       if ((p['alt'] ?? 0) >= 0.5) {
         return [
           ...guides,
-          ...trackCellFills(p['wide'] ?? 24, p['gutter'] ?? 10, fillShape, sizeWide, sizeNarrow),
+          ...trackCellFills({
+            wide: p['wide'] ?? 24,
+            gutter: p['gutter'] ?? 10,
+            shape: fillShape,
+            inner,
+            innerNarrow,
+            round,
+            roundNarrow,
+            corner,
+            cornerNarrow,
+          }),
         ]
       }
       const cell = p['step'] ?? 20
@@ -434,7 +527,18 @@ export const GRIDS: GridDef[] = [
         for (let x = 0; x < S; x += cell) {
           const cw = Math.min(cell, S - x)
           const ch = Math.min(cell, S - y)
-          out.push(...cellFillPrimitives({ x, y, w: cw, h: ch, shape: fillShape, size: sizeWide }))
+          out.push(
+            ...cellFillPrimitives({
+              x,
+              y,
+              w: cw,
+              h: ch,
+              shape: fillShape,
+              inner,
+              round,
+              corner,
+            }),
+          )
         }
       }
       return out
@@ -446,6 +550,7 @@ export const GRIDS: GridDef[] = [
     family: 'round',
     hint: 'A circle on every crossing, so any square corner can be rounded.',
     params: [pStep(30), pRadius(15)],
+    guideTones: TONE_LINES_CIRCLES,
     build: (p) => {
       const step = p['step'] ?? 30
       const r = p['radius'] ?? step / 2
@@ -461,6 +566,7 @@ export const GRIDS: GridDef[] = [
     family: 'round',
     hint: 'Circles on the crossings and in the squares. Rounded letterforms.',
     params: [pStep(30), pRadius(15)],
+    guideTones: TONE_LINES_CIRCLES,
     build: (p) => {
       const step = p['step'] ?? 30
       const r = p['radius'] ?? step / 2
@@ -478,6 +584,7 @@ export const GRIDS: GridDef[] = [
     family: 'round',
     hint: 'Overlapping circles that leave four-petal flowers.',
     params: [pStep(30), pRadius(15 * Math.SQRT2)],
+    guideTones: TONE_LINES_CIRCLES,
     build: (p) => {
       const step = p['step'] ?? 30
       const r = p['radius'] ?? (step / 2) * Math.SQRT2
@@ -493,6 +600,7 @@ export const GRIDS: GridDef[] = [
     family: 'round',
     hint: 'Circles on a triangle lattice. Petals, leaves and knots.',
     params: [pStep(30)],
+    guideTones: TONE_CIRCLES,
     build: (p) => {
       const a = p['step'] ?? 30
       const h = (a * SQRT3) / 2
@@ -514,6 +622,7 @@ export const GRIDS: GridDef[] = [
     family: 'round',
     hint: 'Staggered rows of circles. Waves, scales and scallops.',
     params: [pStep(15), pRadius(15)],
+    guideTones: TONE_CIRCLES,
     build: (p) => {
       const step = p['step'] ?? 15
       const r = p['radius'] ?? step
@@ -531,6 +640,7 @@ export const GRIDS: GridDef[] = [
     family: 'radial',
     hint: 'Rings and spokes from the centre. Badges, suns and gauges.',
     params: [pStep(15), pCount(11), pSpokes(12)],
+    guideTones: TONE_SPOKES_RINGS,
     build: (p) => {
       const step = p['step'] ?? 15
       const count = Math.round(p['count'] ?? 11)
@@ -559,6 +669,7 @@ export const GRIDS: GridDef[] = [
       },
       pCount(11),
     ],
+    guideTones: TONE_LINES_RINGS,
     build: (p) => [
       ...squares(p['step'] ?? 30),
       ...rings(C, C, p['ringStep'] ?? 15, Math.round(p['count'] ?? 11)),
@@ -570,6 +681,7 @@ export const GRIDS: GridDef[] = [
     family: 'radial',
     hint: 'Crossed squares with rings. Stars and compass roses.',
     params: [pStep(30), pRadius(30), pCount(5)],
+    guideTones: TONE_LINES_RINGS,
     build: (p) => [
       ...crossed(p['step'] ?? 30),
       ...rings(C, C, p['radius'] ?? 30, Math.round(p['count'] ?? 5)),
@@ -581,6 +693,7 @@ export const GRIDS: GridDef[] = [
     family: 'radial',
     hint: 'Triangles with rings through the lattice points.',
     params: [pStep(30), pCount(3)],
+    guideTones: TONE_LINES_RINGS,
     build: (p) => {
       const side = p['step'] ?? 30
       return [...triangleLines(side), ...rings(C, C, side * SQRT3, Math.round(p['count'] ?? 3))]
@@ -592,6 +705,7 @@ export const GRIDS: GridDef[] = [
     family: 'radial',
     hint: 'Two sets of rings. Lenses, eyes and interlocking loops.',
     params: [pStep(20), pCount(12)],
+    guideTones: TONE_LINES_RINGS,
     build: (p) => {
       const step = p['step'] ?? 20
       const count = Math.round(p['count'] ?? 12)
@@ -609,6 +723,7 @@ export const GRIDS: GridDef[] = [
     family: 'radial',
     hint: 'Three sets of rings around the centre. Trefoils and knots.',
     params: [pStep(30), pCount(7)],
+    guideTones: TONE_CIRCLES,
     build: (p) => {
       const step = p['step'] ?? 30
       const count = Math.round(p['count'] ?? 7)
@@ -626,6 +741,7 @@ export const GRIDS: GridDef[] = [
     family: 'radial',
     hint: 'Lines at golden-ratio divisions with the circles they imply.',
     params: [pCount(5)],
+    guideTones: TONE_LINES_CIRCLES,
     build: (p) => {
       const phi = (1 + Math.sqrt(5)) / 2
       const levels = Math.round(p['count'] ?? 5)
@@ -649,6 +765,7 @@ export const GRIDS: GridDef[] = [
     family: 'radial',
     hint: 'Spokes and arcs from the bottom edge. Shells, sunrises and fans.',
     params: [pStep(20), pCount(13), pSpokes(17)],
+    guideTones: TONE_SPOKES_RINGS,
     build: (p) => {
       const step = p['step'] ?? 20
       const count = Math.round(p['count'] ?? 13)
@@ -665,6 +782,11 @@ export function gridById(id: string): GridDef {
   return GRIDS.find((g) => g.id === id) ?? GRIDS[0]!
 }
 
+/** Brightness channels exposed for a library grid (falls back to line-only). */
+export function guideTonesForGrid(id: string): readonly GuideToneChannel[] {
+  return gridById(id).guideTones ?? TONE_LINES
+}
+
 /** Resolve and clamp params for a library grid id. */
 export function paramsForGrid(id: string, raw?: GridParams): GridParams {
   return resolveParams(gridById(id).params, raw)
@@ -677,5 +799,6 @@ export function defaultsForGrid(id: string): GridParams {
 /** Build guide primitives for a library grid with optional overrides. */
 export function buildGrid(id: string, raw?: GridParams): Primitive[] {
   const def = gridById(id)
-  return def.build(paramsForGrid(id, raw))
+  const prims = def.build(paramsForGrid(id, raw))
+  return ensureGuideRoles(prims, def.guideTones ?? TONE_LINES)
 }

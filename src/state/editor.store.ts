@@ -58,14 +58,30 @@ import {
   type ToolOpts,
 } from './tools.slice.ts'
 import { createTransformSlice } from './transform.slice.ts'
-import { createUiSlice, type ResolvedTheme, type ThemePref } from './ui.slice.ts'
+import {
+  createUiSlice,
+  type ArrangementGuideTone,
+  type ArrangementGuideTones,
+  type ResolvedTheme,
+  type ThemePref,
+} from './ui.slice.ts'
 import { createVectorPresetsSlice } from './vector-presets.slice.ts'
 import { createVectorSlice, type VectorResult, type VectorStatus } from './vector.slice.ts'
 
 export type { Tool, ToolOpts, PenSnap } from './tools.slice.ts'
 export type { PenDraft } from './pen.slice.ts'
-export type { ThemePref, ResolvedTheme } from './ui.slice.ts'
-export { THEME_PREF_CYCLE, nextThemePref, resolvedTheme } from './ui.slice.ts'
+export type {
+  ArrangementGuideTone,
+  ArrangementGuideTones,
+  ThemePref,
+  ResolvedTheme,
+} from './ui.slice.ts'
+export {
+  arrangementGuideToneFor,
+  THEME_PREF_CYCLE,
+  nextThemePref,
+  resolvedTheme,
+} from './ui.slice.ts'
 
 export interface State {
   doc: Doc
@@ -92,6 +108,8 @@ export interface State {
   showGrid: boolean
   /** Graph-paper major lines every N cells on the square grid; 0/1 = off */
   gridEmphasis: number
+  /** Per-pattern arrangement guide opacity (keyed by grid id) */
+  arrangementGuideTones: ArrangementGuideTones
   /** Metaball diffusion aids: threshold contour, half-cell grid and kernel ring */
   showDiffusionGuides: boolean
   /** On: picking a palette recolors the canvas; off: it only offers colors to paint with */
@@ -334,6 +352,7 @@ export interface State {
   patchShapePaint: (patch: Partial<ShapePaint>) => void
   setShowGrid: (v: boolean) => void
   setGridEmphasis: (v: number) => void
+  setArrangementGuideTone: (gridId: string, partial: Partial<ArrangementGuideTone>) => void
   setShowDiffusionGuides: (v: boolean) => void
   setPaletteAutoApply: (v: boolean) => void
   toggleRail: () => void

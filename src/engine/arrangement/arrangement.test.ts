@@ -10,6 +10,7 @@ import {
   DEFAULT_ARRANGEMENT_GRID,
   defaultArrangementSpec,
   gridById,
+  guideTonesForGrid,
   makeLayer,
   parseArrangementSpec,
   remeshCells,
@@ -18,6 +19,22 @@ import {
 } from './index.ts'
 
 describe('arrangement', () => {
+  it('exposes pattern-specific guide tone channels and tags roles', () => {
+    clearArrangementCache()
+    expect(guideTonesForGrid('square').map((c) => c.role)).toEqual(['track'])
+    expect(guideTonesForGrid('circles-in-squares').map((c) => c.role)).toEqual([
+      'track',
+      'corner',
+      'center',
+    ])
+    expect(guideTonesForGrid('dial').map((c) => c.role)).toEqual(['track', 'center'])
+    expect(guideTonesForGrid('flower').map((c) => c.role)).toEqual(['center'])
+    const dial = buildGrid('dial')
+    expect(dial.some((g) => g.role === 'track')).toBe(true)
+    expect(dial.some((g) => g.role === 'center')).toBe(true)
+    expect(buildGrid('square').every((g) => g.role === 'track')).toBe(true)
+  })
+
   it('builds faces for circles-in-squares with zero Euler defect', () => {
     clearArrangementCache()
     const prims = buildGrid(DEFAULT_ARRANGEMENT_GRID)
@@ -57,14 +74,24 @@ describe('arrangement', () => {
 
   it('accepts step and corner params for circles-in-squares', () => {
     clearArrangementCache()
-    const fine = buildGrid('circles-in-squares', { step: 15, corner: 4, alt: 0 })
-    const coarse = buildGrid('circles-in-squares', { step: 30, corner: 12, alt: 0 })
+    const fine = buildGrid('circles-in-squares', {
+      step: 15,
+      corner: 4,
+      inner: 0.8,
+      round: 0,
+      alt: 0,
+    })
+    const coarse = buildGrid('circles-in-squares', {
+      step: 30,
+      corner: 12,
+      inner: 0.8,
+      round: 0,
+      alt: 0,
+    })
     expect(fine.length).toBeGreaterThan(coarse.length)
-    // partial corner → centre circle + four corner circles per cell
-    const circs = fine.filter((g) => g.kind === 'circle')
-    expect(circs.length).toBeGreaterThan(0)
-    expect(circs.some((g) => g.role === 'center')).toBe(true)
-    expect(circs.some((g) => g.role === 'corner')).toBe(true)
+    // default inner square is a sharp square (segs); corner circles are separate
+    expect(fine.some((g) => g.kind === 'seg' && g.role === 'center')).toBe(true)
+    expect(fine.some((g) => g.kind === 'circle' && g.role === 'corner')).toBe(true)
   })
 
   it('builds alternating wide/gutter square tracks when alt=1', () => {
@@ -74,38 +101,45 @@ describe('arrangement', () => {
     expect(guides.length).toBeGreaterThan(4)
   })
 
-  it('places centre + four corner circles in wide, narrow, and corridor cells', () => {
+  it('places inner square + four corner circles in wide, narrow, and corridor cells', () => {
     clearArrangementCache()
     const guides = buildGrid('circles-in-squares', {
       alt: 1,
       wide: 40,
       gutter: 10,
+      inner: 0.8,
+      round: 0,
       corner: 12,
       cornerNarrow: 3,
       step: 20,
     })
-    const circs = guides.filter((g) => g.kind === 'circle')
-    // every track cell (incl. corridors) → ≥1 centre + up to 4 corners
-    expect(circs.filter((g) => g.role === 'center').length).toBeGreaterThan(10)
-    expect(circs.filter((g) => g.role === 'corner').length).toBeGreaterThan(40)
+    // every track cell (incl. corridors) → inner square outline + up to 4 corner circles
+    expect(guides.filter((g) => g.kind === 'seg' && g.role === 'center').length).toBeGreaterThan(40)
+    expect(guides.filter((g) => g.kind === 'circle' && g.role === 'corner').length).toBeGreaterThan(
+      40,
+    )
     expect(guides.some((g) => g.role === 'track')).toBe(true)
   })
 
-  it('max corner keeps centre circles; wapple centre is a polyline plus corner circles', () => {
+  it('full inner rounding becomes a circle; wapple stays a polyline; corner circles capped', () => {
     clearArrangementCache()
     const asCircle = buildGrid('circles-in-squares', {
       alt: 0,
       step: 40,
+      inner: 1,
+      round: 20,
       corner: 20,
       cornerStyle: 0,
     })
     const centres = asCircle.filter((g) => g.kind === 'circle' && g.role === 'center')
-    // 240/40 = 6 cells per side → 36 inscribed centre circles
+    // 240/40 = 6 cells per side → 36 inscribed centre circles (side 40 → r 20)
     expect(centres.length).toBe(36)
     expect(centres.every((g) => g.kind === 'circle' && g.r === 20)).toBe(true)
     const apple = buildGrid('circles-in-squares', {
       alt: 0,
       step: 40,
+      inner: 0.8,
+      round: 8,
       corner: 12,
       cornerStyle: 1,
     })
