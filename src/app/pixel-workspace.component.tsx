@@ -8,13 +8,13 @@ import {
 } from '../features/settings-panel/settings-panel.component.tsx'
 import { FabPanel } from '../features/tools/fab-panel.component.tsx'
 import {
-  allOrder,
   SettingsGlyph,
   ToolIcon,
   toolHasSettings,
 } from '../features/tools/tool-icons.component.tsx'
 import { ToolRail } from '../features/tools/tool-rail.component.tsx'
 import { ToolSettings } from '../features/tools/tool-settings.component.tsx'
+import { fallbackTool, isToolAllowed, toolsForDoc } from '../features/tools/tools-for-doc.util.ts'
 import { useI18n } from '../shared/i18n/i18n.provider.tsx'
 import { IconButton, MobileSheet, SectionGlyph } from '../shared/ui/index.tsx'
 import { Tooltip } from '../shared/ui/tooltip.component.tsx'
@@ -32,9 +32,13 @@ export function PixelCanvasArea(): ReactElement {
   const nodeEditorOpen = useStore((s) => s.nodeEditorOpen)
   const nodeEditorMode = useStore((s) => s.nodeEditorMode)
   const nodeEditorSplit = useStore((s) => s.nodeEditorSplit)
+  const arrangement = useStore((s) => s.doc.docKind === 'arrangement')
   // секция правой панели, которую нужно раскрыть при разворачивании из полосы
   const [panelSection, setPanelSection] = useState<string | null>(null)
   const editorPaneRef = useRef<HTMLDivElement>(null)
+  const panelSections = arrangement
+    ? PANEL_SECTIONS.filter((x) => x.id === 'color' || x.id === 'layers' || x.id === 'canvas')
+    : PANEL_SECTIONS
 
   // drag the divider between the canvas and the node editor (split mode)
   const startEditorResize = (e: React.PointerEvent) => {
@@ -59,8 +63,8 @@ export function PixelCanvasArea(): ReactElement {
       <ToolRail />
       <div ref={editorPaneRef} className="relative flex min-w-0 flex-1">
         <CanvasStage />
-        <FabPanel />
-        {nodeEditorOpen && (
+        {!arrangement && <FabPanel />}
+        {nodeEditorOpen && !arrangement && (
           <>
             {nodeEditorMode === 'split' && (
               <div
@@ -92,7 +96,7 @@ export function PixelCanvasArea(): ReactElement {
         // bottom — mirrors the tool rail's collapse toggle (arrow points where it expands)
         <div className="border-line bg-panel hidden w-12 shrink-0 flex-col items-center border-l lg:flex">
           <div className="flex flex-col items-center gap-1 py-2">
-            {PANEL_SECTIONS.map((x) => (
+            {panelSections.map((x) => (
               <Tooltip key={x.id} label={t(x.titleKey as 'panel.color')}>
                 <button
                   type="button"
@@ -170,16 +174,25 @@ export function PixelCanvasArea(): ReactElement {
 /** Mobile thumb zone: horizontally scrollable tool strip with Fresco-style tool settings. */
 export function MobileToolStrip(): ReactElement {
   const { t } = useI18n()
+  const doc = useStore((s) => s.doc)
   const tool = useStore((s) => s.tool)
   // the active tool's settings open as a full-screen sheet on the second tap
   const [settingsTool, setSettingsTool] = useState<Tool | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
+  const stripTools = toolsForDoc(doc)
+  const showSettings = (id: Tool) => toolHasSettings(id) && doc.docKind !== 'arrangement'
   // keep the active tool visible in the mobile strip while the user scrolls it
   useEffect(() => {
     stripRef.current
       ?.querySelector(`[data-tool="${tool}"]`)
       ?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
   }, [tool])
+  useEffect(() => {
+    if (!isToolAllowed(doc, tool)) {
+      setSettingsTool(null)
+      useStore.getState().setTool(fallbackTool())
+    }
+  }, [doc.docKind, tool, doc])
 
   const onToolClick = (id: Tool) => {
     if (tool !== id) {
@@ -187,7 +200,7 @@ export function MobileToolStrip(): ReactElement {
       useStore.getState().setTool(id)
       return
     }
-    if (!toolHasSettings(id)) return
+    if (!showSettings(id)) return
     setSettingsTool((cur) => (cur === id ? null : id))
   }
 
@@ -197,7 +210,7 @@ export function MobileToolStrip(): ReactElement {
         ref={stripRef}
         className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto py-1.5 [&::-webkit-scrollbar]:hidden"
       >
-        {allOrder.map((id) => (
+        {stripTools.map((id) => (
           <button
             key={id}
             data-tool={id}
@@ -211,7 +224,7 @@ export function MobileToolStrip(): ReactElement {
             }`}
           >
             <ToolIcon id={id} className="h-5 w-5" />
-            {toolHasSettings(id) && (
+            {showSettings(id) && (
               <SettingsGlyph className="absolute right-1 bottom-1 h-1.5 w-1.5" />
             )}
           </button>
@@ -222,6 +235,7 @@ export function MobileToolStrip(): ReactElement {
         big
         plate
         title={t('tool.settings')}
+        disabled={!showSettings(tool)}
         onClick={() => setSettingsTool((cur) => (cur === tool ? null : tool))}
       >
         <svg

@@ -1,8 +1,22 @@
 import type { Doc } from '../core/doc'
+import { isModularDoc } from '../core/doc'
 import { makeGrid } from '../grids'
+import { makeModularGrid } from '../modular/index.ts'
 
 /** Edge-adjacent neighbor lookup and cell count for a document's grid. */
 function gridTopology(doc: Doc): { neighbors: (i: number) => number[]; count: number } {
+  if (isModularDoc(doc) && doc.modular) {
+    const grid = makeModularGrid(doc.modular)
+    const faceCount = grid.count
+    return {
+      count: grid.paintCount,
+      neighbors: (i: number): number[] => {
+        const face = i % faceCount
+        const base = i >= faceCount ? faceCount : 0
+        return grid.neighbors(face).map((f) => base + f)
+      },
+    }
+  }
   if (doc.gridType === 'square') {
     const bw = doc.cols * doc.sub
     const bh = doc.rows * doc.sub
@@ -37,7 +51,9 @@ let stackPool: Int32Array | null = null
  * grids use their edge adjacency.
  */
 export function floodRegion(doc: Doc, start: number): number[] {
-  if (doc.gridType === 'square') return floodRegionSquare(doc, start)
+  if (isModularDoc(doc)) {
+    /* slot buffer is rectangular but hit/adjacency go through modular topology */
+  } else if (doc.gridType === 'square') return floodRegionSquare(doc, start)
   const cells = doc.cells
   const { neighbors, count } = gridTopology(doc)
   if (start < 0 || start >= count) return []

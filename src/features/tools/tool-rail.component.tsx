@@ -1,18 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
 import { useMediaQuery } from '../../shared/ui/index.tsx'
 import { Tooltip } from '../../shared/ui/tooltip.component.tsx'
 import { useStore, type Tool } from '../../state/editor.store.ts'
-import {
-  allOrder,
-  SettingsGlyph,
-  ToolIcon,
-  toolHasSettings,
-  toolKeys,
-} from './tool-icons.component.tsx'
+import { SettingsGlyph, ToolIcon, toolHasSettings, toolKeys } from './tool-icons.component.tsx'
 import { RailChevron, RailList } from './tool-rail-list.component.tsx'
 import { SETTINGS_W, ToolSettings, type SettingsAnchor } from './tool-settings.component.tsx'
+import { fallbackTool, isToolAllowed, toolsForDoc } from './tools-for-doc.util.ts'
 
 /** Viewport-safe anchor for the settings popover of one rail row. */
 function settingsAnchor(e: React.MouseEvent<HTMLButtonElement>, tool: Tool): SettingsAnchor {
@@ -26,6 +21,7 @@ function settingsAnchor(e: React.MouseEvent<HTMLButtonElement>, tool: Tool): Set
 
 export function ToolRail() {
   const { t } = useI18n()
+  const doc = useStore((s) => s.doc)
   const tool = useStore((s) => s.tool)
   const setTool = useStore((s) => s.setTool)
   const railOpen = useStore((s) => s.railOpen)
@@ -33,6 +29,16 @@ export function ToolRail() {
   const [settings, setSettings] = useState<SettingsAnchor | null>(null)
   // phones and tablets: tools live in the bottom strip (App), so the side rail is off
   const narrow = useMediaQuery('(max-width: 1023px)')
+  const railTools = toolsForDoc(doc)
+  const showSettings = (id: Tool) => toolHasSettings(id) && doc.docKind !== 'arrangement'
+
+  // leave shape/fill tools when switching into arrangement
+  useEffect(() => {
+    if (!isToolAllowed(doc, tool)) {
+      setSettings(null)
+      setTool(fallbackTool())
+    }
+  }, [doc.docKind, tool, doc, setTool])
 
   /**
    * Fresco interaction: the first click picks the tool, a second click on the already-active tool
@@ -45,7 +51,7 @@ export function ToolRail() {
       setTool(id)
       return
     }
-    if (!toolHasSettings(id)) return
+    if (!showSettings(id)) return
     setSettings(settings?.tool === id ? null : settingsAnchor(e, id))
   }
 
@@ -73,7 +79,7 @@ export function ToolRail() {
           </>
         )}
         {/* Fresco's options marker: a small triangle pinned to the button's bottom-right corner */}
-        {toolHasSettings(id) && (
+        {showSettings(id) && (
           <SettingsGlyph className="absolute right-[3px] bottom-[3px] h-1 w-1" />
         )}
       </button>
@@ -110,7 +116,7 @@ export function ToolRail() {
   if (railOpen) {
     return (
       <nav className="border-line bg-panel flex w-48 shrink-0 flex-col border-r">
-        <RailList className="gap-0.5 px-2 py-2">{allOrder.map((id) => row(id, true))}</RailList>
+        <RailList className="gap-0.5 px-2 py-2">{railTools.map((id) => row(id, true))}</RailList>
         <div className="border-line border-t p-2">{railToggle(true)}</div>
         {settings && <ToolSettings anchor={settings} onClose={() => setSettings(null)} />}
       </nav>
@@ -120,7 +126,7 @@ export function ToolRail() {
   return (
     <nav className="border-line bg-panel flex w-12 shrink-0 flex-col border-r">
       <RailList className="items-center gap-1 py-2">
-        {allOrder.map((id) => row(id, false))}
+        {railTools.map((id) => row(id, false))}
       </RailList>
       <div className="border-line flex justify-center border-t py-2">{railToggle(false)}</div>
       {settings && <ToolSettings anchor={settings} onClose={() => setSettings(null)} />}

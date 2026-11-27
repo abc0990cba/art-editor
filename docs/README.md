@@ -78,6 +78,9 @@ At OpenSpec archive time the `openspec-archive-change` flow adds one step: promo
 | [0007](decisions/0007-openspec-docs-boundary.md) | OpenSpec ↔ docs/ boundary and promotion flow | accepted |
 | [0008](decisions/0008-landing-static-mpa.md) | Landing as a hand-rolled static MPA page, editor SPA at `/editor` | accepted |
 | [0009](decisions/0009-metaball-field-threshold-falloff.md) | One metaball field builder; threshold and falloff as product controls | accepted |
+| [0010](decisions/0010-overlap-hides-not-destroys.md) | Overlap hides ink, does not destroy it | accepted |
+| [0011](decisions/0011-modular-doc-kind.md) | Modular track/slot docs as a separate `docKind` | accepted |
+| [0012](decisions/0012-arrangement-face-paint.md) | Arrangement face paint (CreateX-style planar guides) | accepted |
 
 ## Module docs
 
@@ -89,6 +92,7 @@ At OpenSpec archive time the `openspec-archive-change` flow adds one step: promo
 | [shapes](modules/shapes.md) | Shape tool library + fill classification | `engine/shapes/index.ts`, `engine/shapes/*.ts` |
 | [paint-tools](modules/paint-tools.md) | Brush model, flood fill | `engine/paint/brush.ts`, `engine/paint/floodfill.ts` |
 | [grids](modules/grids.md) | Grid lattices, rotation, cell forms | `engine/grids/index.ts`, `engine/grids/*.ts`, `engine/cell-shapes/` |
+| [modular-grids](modules/modular-grids.md) | Track/slot modular documents (`docKind: modular`) | `engine/modular/`, project dialog, settings modular section |
 | [symmetry](modules/symmetry.md) | Mirror/radial/kaleidoscope, wallpaper groups | `engine/effects/symmetry.ts`, `engine/effects/symmetry-*.ts` |
 | [effects](modules/effects.md) | Warp fields, stylize ops, selection transforms | `engine/effects/warp.ts`, `engine/effects/stylize.ts`, `engine/effects/selection-xform.ts` |
 | [texture](modules/texture.md) | Baked vector texture (holes, not raster) | `engine/texture/` (barrel [`index.ts`](../src/engine/texture/index.ts)) |

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
+import {
+  arrangementGuidePrimitives,
+  arrangementHitPieces,
+  arrangementHoverPath,
+  arrangementOverlayPath,
+} from '../../engine/arrangement/index.ts'
 import { STAGE_THEMES, docExtent, type Doc } from '../../engine/core/doc.ts'
 import { nodeProtected, type SceneLayer } from '../../engine/core/scene.ts'
 import { scrollbarMetrics } from '../../engine/core/scrollbars.ts'
@@ -25,7 +31,7 @@ import {
 } from './canvas-stage.util.ts'
 import { diffusionContourPath, hoverCellCenter, strokeKernelRing } from './diffusion-guides.util.ts'
 import { drawToolHover } from './draw-tool-hover.util.ts'
-import { cellPolygonOverlayPath, squareGridLines } from './grid-overlay.util.ts'
+import { cellPolygonOverlayPath, modularOverlayPath, squareGridLines } from './grid-overlay.util.ts'
 import { ScopeHint } from './scope-hint.component.tsx'
 import { clickSelectionIds } from './select-hit.util.ts'
 import { SelectionActions } from './selection-actions.component.tsx'
@@ -208,6 +214,10 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
     shapeStartRef,
     shapeLastRef,
     isSquare,
+    modular,
+    modularGrid,
+    arrangement,
+    arrangementSpec,
     grid,
     bw,
     bh,
@@ -361,6 +371,12 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
     (e: { clientX: number; clientY: number }) => {
       const p = toDoc(e)
       if (!p) return -1
+      // arrangement: track the visible-grid cell id (stampBrush resolves basis pieces via pDoc)
+      if (arrangement && arrangementSpec) {
+        const hit = arrangementHitPieces(arrangementSpec, p.x, p.y)
+        return hit ? hit.cellId : -1
+      }
+      if (modular && modularGrid) return modularGrid.hitPaint(p.x, p.y)
       if (isSquare) {
         const bx = Math.floor(p.x * doc.sub)
         const by = Math.floor(p.y * doc.sub)
@@ -369,7 +385,7 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
       }
       return grid.cellAt(p.x, p.y)
     },
-    [toDoc, isSquare, doc.sub, bw, bh, grid],
+    [toDoc, arrangement, arrangementSpec, modular, modularGrid, isSquare, doc.sub, bw, bh, grid],
   )
 
   // Finish a drag no matter where the pointer ends up: window-level pointerup,
@@ -733,11 +749,15 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
     if (tool !== 'pen') penRef.current.onToolChange()
   }, [tool, pendingLink])
 
-  // cached overlay path of every cell polygon (non-square grids)
-  const gridOverlayPath = useMemo(
-    () => (isSquare ? null : cellPolygonOverlayPath(grid)),
-    [isSquare, grid],
-  )
+  // cached overlay: arrangement guides, modular tracks, or non-square cell polygons
+  const gridOverlayPath = useMemo(() => {
+    if (arrangement && arrangementSpec) {
+      return new Path2D(arrangementOverlayPath(arrangementGuidePrimitives(arrangementSpec)))
+    }
+    if (modular && modularGrid) return modularOverlayPath(modularGrid)
+    if (isSquare) return null
+    return cellPolygonOverlayPath(grid)
+  }, [arrangement, arrangementSpec, modular, modularGrid, isSquare, grid])
 
   // diffusion aids active only while metaball mode renders (guides toggle)
   const showDiffusion = showDiffusionGuides && doc.renderMode === 'metaball'
@@ -1002,6 +1022,9 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
         brushSize: brush.size,
         brushSnap,
         isSquare,
+        modularGrid,
+        arrangementFacePath:
+          arrangement && arrangementSpec ? arrangementHoverPath(arrangementSpec, hover.idx) : null,
         grid,
         bw,
         bh,
@@ -1017,7 +1040,10 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
       })
       // fusion reach: kernel-radius ring around the hovered cell while painting metaballs
       if (showDiffusion) {
-        const c = hoverCellCenter(hover.idx, bw, doc.sub, grid, isSquare)
+        const c =
+          modular && modularGrid
+            ? modularGrid.center(hover.idx % modularGrid.count)
+            : hoverCellCenter(hover.idx, bw, doc.sub, grid, isSquare)
         strokeKernelRing(ctx, c, view.zoom, doc, stage)
       }
     }
@@ -1044,6 +1070,10 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
     stage,
     resolvedTheme,
     isSquare,
+    modular,
+    modularGrid,
+    arrangement,
+    arrangementSpec,
     grid,
     gridOverlayPath,
     showDiffusion,

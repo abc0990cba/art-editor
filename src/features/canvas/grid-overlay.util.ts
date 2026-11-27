@@ -1,10 +1,21 @@
 import type { Grid } from '../../engine/grids/index.ts'
+import { moduleGuidePath, trackGuidePath, type ModularGrid } from '../../engine/modular/index.ts'
 
 /**
  * Canvas grid overlays, kept out of CanvasStage to keep the component under its size ratchet: the
  * cached cell-polygon outline (non-square grids) and the prebuilt square-grid line paths. Overlays
  * never reach export — they are stroked on the canvas only.
  */
+
+/**
+ * Modular overlay: track skeleton lines plus live rounded+inset module guides for every track×track
+ * slot (CreateX — paint any intersection; radius/inset are operable chrome).
+ */
+export function modularOverlayPath(grid: ModularGrid): Path2D {
+  const p = new Path2D(trackGuidePath(grid.w, grid.h, grid.colTracks, grid.rowTracks))
+  p.addPath(new Path2D(moduleGuidePath(grid.slots, grid.spec.module, grid.insetRef)))
+  return p
+}
 
 /** One Path2D containing every cell polygon of a non-square grid. */
 export function cellPolygonOverlayPath(grid: Grid): Path2D {
@@ -74,7 +85,6 @@ export function squareGridLines(opts: {
       pixel.lineTo(w, y)
     }
   }
-  // graph-paper major lines every N doc cells (gridEmphasis ≥ 2)
   let major: Path2D | null = null
   if (emphasis >= 2) {
     major = new Path2D()

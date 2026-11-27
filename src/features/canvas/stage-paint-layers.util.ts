@@ -12,9 +12,14 @@ import { buildLayer, pathId, type StagePaintParams } from './stage-paint.util.ts
 
 /** Grid-on / diffusion-on gates for the baked grid layer (zoom thresholds included). */
 function gridVisibility(p: StagePaintParams): { gridOn: boolean; diffusionOn: boolean } {
+  // Lattice docs: 4 screen px per doc unit. Modular tracks are ~tens of units wide — show the
+  // overlay once a typical wide track is at least ~4 px on screen (fit zoom is often < 2).
+  const modular = p.doc.docKind === 'modular'
+  const minGridZoom = modular ? 4 / 48 : 4
+  const minDiffZoom = modular ? 2 / 48 : 2
   return {
-    gridOn: p.showGrid && p.view.zoom >= 4,
-    diffusionOn: p.showDiffusion && p.view.zoom >= 2 && p.contourPath != null,
+    gridOn: p.showGrid && p.view.zoom >= minGridZoom,
+    diffusionOn: p.showDiffusion && p.view.zoom >= minDiffZoom && p.contourPath != null,
   }
 }
 
@@ -47,7 +52,11 @@ export function ensureBackground(
   size: { dpr: number; w: number; h: number },
 ): void {
   const d = p.doc
-  const bgKey = `${viewKeyOf(p, size)}|${p.resolvedTheme}|${d.bg ?? ''}|${d.gridType}|${d.cols}|${d.rows}|${d.gridRotation ?? 0}`
+  const modKey =
+    d.docKind === 'modular' && d.modular
+      ? `|mod:${d.modular.slotCols}x${d.modular.slotRows}:${d.modular.colPattern.wide}/${d.modular.colPattern.gutter}`
+      : ''
+  const bgKey = `${viewKeyOf(p, size)}|${p.resolvedTheme}|${d.bg ?? ''}|${d.gridType}|${d.cols}|${d.rows}|${d.gridRotation ?? 0}${modKey}`
   if (p.state.bg && p.state.bgKey === bgKey) return
   p.state.bgKey = bgKey
   p.state.bg ??= document.createElement('canvas')

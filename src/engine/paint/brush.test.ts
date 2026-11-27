@@ -123,6 +123,9 @@ describe('brushAnchor', () => {
     expect(brushAnchor(4, 7, 5, true)).toEqual([0, 5])
     expect(brushAnchor(5, 10, 5, true)).toEqual([5, 10])
     expect(brushAnchor(12, 3, 8, true)).toEqual([8, 0])
+    // size-N block snap would fold modular gutter col 1 into wide col 0 — callers must
+    // skip snap for modular and keep the hit slot (documented contract for staging)
+    expect(brushAnchor(1, 0, 2, true)).toEqual([0, 0])
   })
 
   it('centers the tip under the cursor when free', () => {

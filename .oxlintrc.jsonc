@@ -201,6 +201,29 @@
     }
   },
   {
+    // Vendored Gridmark planar-arrangement engine (MIT). Kept as a near-upstream port;
+    // do not grow with Ditherlab domain code — put wrappers in index.ts / paint helpers.
+    "files": [
+      "src/engine/arrangement/geometry.ts",
+      "src/engine/arrangement/grids.ts",
+      "src/engine/arrangement/overlay.ts"
+    ],
+    "rules": {
+      "eslint/max-lines": "off",
+      "eslint/max-lines-per-function": "off",
+      "eslint/complexity": "off",
+      "eslint/max-statements": "off",
+      "eslint/max-depth": "off",
+      "eslint/max-params": "off",
+      "eslint/no-negated-condition": "off",
+      "eslint/no-unmodified-loop-condition": "off",
+      "typescript/no-non-null-assertion": "off",
+      "unicorn/prefer-at": "off",
+      "unicorn/no-negated-condition": "off",
+      "unicorn/no-useless-spread": "off"
+    }
+  },
+  {
     // Node CLI scripts (landing art generator, dist/ SEO self-check): console output and
     // process.exit are the interface, not a code smell.
     "files": [
@@ -262,11 +285,12 @@
       "src/engine/geometry/index.ts"
     ],
     "rules": {
-      
       "eslint/complexity": [
         "error",
         {
-          "max": 51
+          // 51→52: modular branch in sceneGeometry (2026-11)
+          // 52→56: arrangement branch in sceneGeometry (2026-11)
+          "max": 56
         }
       ],
       "eslint/max-params": [
@@ -522,7 +546,10 @@
           // 1308→1288: shared zoom plates; 1288→1282: grid-native cursor coords (2026-09);
           // 1282→1223: wheel/pinch/space navigation extracted to use-canvas-view (2026-10); 1223→1095: base render extracted to stage-paint*.util (2026-10)
           // 1095→1067: pen tool wired via use-pen-tool; connector/marquee/select/badge/scrollbar blocks extracted (2026-10)
-          "max": 1067,
+          // 1067→1069: modular slot hit-test + overlay wiring (2026-11)
+          // 1069→1071: modularGrid passed into drawToolHover (2026-11)
+          // 1071→1085: arrangement face paint / overlay / hover (2026-11)
+          "max": 1085,
           "skipComments": true,
           "skipBlankLines": true
         }
@@ -726,7 +753,9 @@
           // 1172→1196: symmetry preview modal; 1196→1226: panel collapse strip (2026-09);
           // 1226→1224: color section joined the panel scroller (2026-09);
           // 1224→389: style-target plumbing extracted into use-style-target.hook.ts (2026-10)
-          "max": 389,
+          // 389→392: modular doc gates for style/texture/symmetry/nodes (2026-11)
+          // 392→396: arrangement section + gates (2026-11)
+          "max": 396,
           "skipComments": true,
           "skipBlankLines": true
         }
@@ -911,6 +940,36 @@
   },
   {
     "files": [
+      "src/features/projects/use-project-dialog-form.hook.ts"
+    ],
+    "rules": {
+      "eslint/complexity": [
+        "error",
+        {
+          // initialForm packs lattice+modular defaults (2026-11)
+          "max": 25
+        }
+      ]
+    }
+  },
+  {
+    "files": [
+      "src/state/doc.slice.ts"
+    ],
+    "rules": {
+      "eslint/max-lines-per-function": [
+        "error",
+        {
+          // 150→160: modular newModularDoc + setModularSpec (helper extracted 2026-11)
+          "max": 160,
+          "skipComments": true,
+          "skipBlankLines": true
+        }
+      ]
+    }
+  },
+  {
+    "files": [
       "src/features/settings-panel/symmetry-section.component.tsx"
     ],
     "rules": {
@@ -970,10 +1029,20 @@
     ],
     "rules": {
       // 28→29: palette import grew the deserialize switch past the shared cap (2026-10)
+      // 29→38: modular full-slot load path (2026-11)
+      // 38→49: arrangement docKind load path (2026-11)
       "eslint/complexity": [
         "error",
         {
-          "max": 29
+          "max": 49
+        }
+      ],
+      "eslint/max-lines": [
+        "error",
+        {
+          "max": 414,
+          "skipComments": true,
+          "skipBlankLines": true
         }
       ]
     }

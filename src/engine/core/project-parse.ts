@@ -1,5 +1,12 @@
+import { arrangementBufferDims, parseArrangementSpec } from '../arrangement/index.ts'
 import { isCellShapeId, normalizeShapeParams } from '../cell-shapes/index.ts'
 import { GRID_TYPES, makeGrid } from '../grids'
+import { modularBufferDims, parseModularSpec } from '../modular/index.ts'
+import {
+  decodeCellObjRle,
+  decodeModularCellObj,
+  loadCellsBuffer,
+} from '../modular/parse-buffers.ts'
 import { validateGraph } from '../nodes'
 import type { Doc, ElementStyle, Link, PixelStyle, SubDetail } from './doc'
 import { defaultDoc, MAX_SIZE, METABALL_FALLOFFS, METABALL_UNITS, MIN_SIZE } from './doc'
@@ -11,16 +18,7 @@ import { normalizeStroke } from './stroke.ts'
 
 /** Inverse of encodeCellObj; returns null for an empty/blank encoding. */
 export function decodeCellObj(rle: unknown, length: number): Uint32Array | null {
-  if (!Array.isArray(rle) || rle.length < 2) return null
-  const out = new Uint32Array(length)
-  let i = 0
-  for (let k = 0; k + 1 < rle.length; k += 2) {
-    const id = Number(rle[k])
-    const run = Math.floor(Number(rle[k + 1]))
-    if (!Number.isFinite(id) || !Number.isFinite(run) || run <= 0) continue
-    for (let j = 0; j < run && i < length; j++) out[i++] = Math.max(0, Math.floor(id))
-  }
-  return out
+  return decodeCellObjRle(rle, length)
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -323,19 +321,34 @@ export function deserializeInternal(data: unknown): Doc {
   const gridType = GRID_TYPES.includes(d['gridType'] as Doc['gridType'])
     ? (d['gridType'] as Doc['gridType'])
     : 'square'
+  const docKind =
+    d['docKind'] === 'modular'
+      ? 'modular'
+      : d['docKind'] === 'arrangement'
+        ? 'arrangement'
+        : 'lattice'
+  const modular = docKind === 'modular' ? parseModularSpec(d['modular'], cols, rows) : undefined
+  const arrangement =
+    docKind === 'arrangement' ? (parseArrangementSpec(d['arrangement']) ?? undefined) : undefined
+  const modDims = modular ? modularBufferDims(modular) : null
+  const arrDims = arrangement ? arrangementBufferDims(arrangement) : null
   // non-square lattices index cells by grid count, which can exceed the cols×rows buffer
-  // (octasquare's gap squares) — allocate the larger of the two
-  const length = Math.max(
-    cols * sub * rows * sub,
-    makeGrid(gridType, cols, rows, gridType === 'radial' && d['radialEven'] === true).count,
+  // (octasquare's gap squares) — allocate the larger of the two; modular uses full track matrix
+  const length =
+    docKind === 'modular' && modDims
+      ? modDims.count
+      : docKind === 'arrangement' && arrDims
+        ? arrDims.paintCount
+        : Math.max(
+            cols * sub * rows * sub,
+            makeGrid(gridType, cols, rows, gridType === 'radial' && d['radialEven'] === true).count,
+          )
+  const cells = loadCellsBuffer(
+    d['cells'],
+    length,
+    docKind === 'modular' ? modular : undefined,
+    modDims,
   )
-  const cells = new Uint16Array(length)
-  if (Array.isArray(d['cells'])) {
-    for (let i = 0; i < Math.min(cells.length, d['cells'].length); i++) {
-      const v = Number(d['cells'][i])
-      cells[i] = Number.isFinite(v) && v > 0 ? Math.floor(v) : 0
-    }
-  }
   const links = parseLinks(d['links'], cols, rows)
   const palette = Array.isArray(d['palette']) ? d['palette'].map(hex).filter(Boolean) : base.palette
   const st = (d['style'] ?? {}) as Partial<Doc['style']>
@@ -370,25 +383,35 @@ export function deserializeInternal(data: unknown): Doc {
       : []
   const rotRaw = Number(d['gridRotation'])
   const gridRotation = Number.isFinite(rotRaw) ? ((Math.round(rotRaw) % 360) + 360) % 360 : 0
+  const lockedKind = docKind === 'modular' || docKind === 'arrangement'
   const doc: Doc = {
-    gridType,
-    cols,
-    rows,
-    sub,
+    docKind,
+    ...(modular ? { modular } : {}),
+    ...(arrangement ? { arrangement } : {}),
+    gridType: lockedKind ? 'square' : gridType,
+    cols: modDims ? modDims.cols : arrDims ? arrDims.cols : cols,
+    rows: modDims ? modDims.rows : arrDims ? arrDims.rows : rows,
+    sub: lockedKind ? 1 : sub,
     radialEven: gridType === 'radial' && d['radialEven'] === true,
-    ...(gridRotation ? { gridRotation } : {}),
+    ...(gridRotation && !lockedKind ? { gridRotation } : {}),
     cells,
     links,
     palette: palette.length > 0 ? palette : base.palette,
     style: normalizeStyle(st, base.style),
-    renderMode,
+    renderMode: lockedKind ? 'pixels' : renderMode,
     connectivity,
     metaball: normalizeMetaball(mb, base.metaball),
     texture: deserializeTexture(d['texture'], base.texture),
     extrude: normalizeExtrude(d['extrude'], base.extrude),
     styleScope,
     elements,
-    cellObj: decodeCellObj(d['cellObj'], cells.length),
+    cellObj: decodeModularCellObj(
+      d['cellObj'],
+      modular,
+      modDims,
+      cells.length,
+      Array.isArray(d['cells']) ? d['cells'].length : cells.length,
+    ),
     layers: null,
     nextNodeId: 1,
     fuseObjects: d['fuseObjects'] !== false,

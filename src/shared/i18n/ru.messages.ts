@@ -166,6 +166,24 @@ export const ru: Dict = {
   'project.apply': 'Применить',
   'project.size': 'Размер холста',
   'project.grid': 'Тип сетки',
+  'project.canvasKind.lattice': 'Решётка',
+  'project.canvasKind.modular': 'Модульная',
+  'project.canvasKind.arrangement': 'Пересечения',
+  'arrangement.section': 'Конструкционные сетки',
+  'arrangement.hint':
+    'Закрашивайте ячейки, образованные пересечением линий и кругов — как в CreateX.',
+  'arrangement.createHint':
+    'Доска 240×240 из направляющих. Сетку можно сменить в панели холста после создания.',
+  'modular.section': 'Модульная сетка',
+  'modular.slotCols': 'Широкие колонки',
+  'modular.slotRows': 'Широкие ряды',
+  'modular.wide': 'Широкая дорожка',
+  'modular.gutter': 'Узкая дорожка',
+  'modular.syncAxes': 'Синхронизировать ряды с колонками',
+  'modular.cornerRadius': 'Скругление модуля',
+  'modular.inset': 'Отступ модуля',
+  'modular.dsl.desc':
+    'Число, список через запятую или безопасный DSL (i, n, W, g; sin/cos/lerp/min/max; тернарный).',
   'num.scrub':
     'Тяните влево/вправо, чтобы менять; клик — точный ввод; Shift — мельче шаг; ↑/↓ и колесо — шаг',
 

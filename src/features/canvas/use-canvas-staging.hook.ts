@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
+import { arrangementHitPieces } from '../../engine/arrangement/index.ts'
 import {
   bufferWidth,
+  isArrangementDoc,
+  isModularDoc,
   resolveColor,
   type Doc,
   type Link,
@@ -11,6 +14,7 @@ import { gridSymmetryOrbit, gridSymmetryPairs } from '../../engine/effects/symme
 import { symmetryPairPoints, symmetryPoints } from '../../engine/effects/symmetry.ts'
 import { PENDING_OBJ, type Staging } from '../../engine/geometry/index.ts'
 import { makeGrid, isPlainSquare } from '../../engine/grids/index.ts'
+import { makeModularGrid } from '../../engine/modular/index.ts'
 import { brushAnchor, brushOffsets } from '../../engine/paint/brush.ts'
 import { pointInPolys } from '../../engine/shapes/fill.ts'
 import { isShapeTool, shapePathSegments, shapeHasHoles } from '../../engine/shapes/index.ts'
@@ -82,7 +86,17 @@ export function useCanvasStaging({
 
   // a rotated square paints through the generic lattice paths like every other grid
   const gridRotation = doc.gridRotation ?? 0
+  const modular = isModularDoc(doc)
+  const arrangement = isArrangementDoc(doc)
+  // modular is not plain-square (track world space); tip stamping still uses rectangular indices
   const isSquare = isPlainSquare(doc)
+  /** Rectangular buffer topology (plain square or modular slots) for tip/Bresenham stamping */
+  const rectBuffer = isSquare || modular
+  const modularGrid = useMemo(
+    () => (modular && doc.modular ? makeModularGrid(doc.modular) : null),
+    [modular, doc.modular],
+  )
+  const arrangementSpec = arrangement ? (doc.arrangement ?? null) : null
   const grid = useMemo(
     () => makeGrid(doc.gridType, doc.cols, doc.rows, doc.radialEven, gridRotation),
     [doc.gridType, doc.cols, doc.rows, doc.radialEven, gridRotation],
@@ -95,8 +109,11 @@ export function useCanvasStaging({
         : undefined,
     [symmetry.mode, symmetry.fill, symmetry.phase, symmetry.twist],
   )
-  const bw = bufferWidth(doc)
-  const bh = doc.rows * doc.sub
+  // modular: face grid for tip/Bresenham; paint buffer is inner+frame (2× faces)
+  const bw = modularGrid ? modularGrid.slotCols : bufferWidth(doc)
+  const bh = modularGrid ? modularGrid.slotRows : doc.rows * doc.sub
+  const faceCount = modularGrid ? modularGrid.count : grid.count
+  const cellCount = modularGrid ? modularGrid.paintCount : grid.count
   const tipOffsets = useMemo(() => brushOffsets(brush), [brush])
 
   // shape drag endpoints for the parametric auto-graph (start from pointerdown, last from move)
@@ -296,19 +313,34 @@ export function useCanvasStaging({
    */
   const stampBrush = useCallback(
     (idx: number, erase: boolean, dragState: DragState, pDoc: DocPoint | null, free: boolean) => {
-      if (idx < 0 || idx >= grid.count) return 0
+      // CreateX-style: fill every basis piece under the visible-grid cell at the pointer
+      if (arrangement && arrangementSpec && pDoc) {
+        const hit = arrangementHitPieces(arrangementSpec, pDoc.x, pDoc.y)
+        if (!hit) return 0
+        return stampCells(hit.pieces, erase, dragState, pDoc)
+      }
+      if (idx < 0 || idx >= cellCount) return 0
       const idxs: number[] = []
       const seen = new Set<number>()
       const push = (i: number) => {
-        if (i >= 0 && i < grid.count && !seen.has(i)) {
+        if (i >= 0 && i < cellCount && !seen.has(i)) {
           seen.add(i)
           idxs.push(i)
         }
       }
-      if (isSquare) {
-        const bx = idx % bw
-        const by = Math.floor(idx / bw)
-        const [ax, ay] = brushAnchor(bx, by, brush.size, brushSnap && !free)
+      if (rectBuffer) {
+        // modular dual-region: paintIdx = face | faceCount+face; tip stays on the same plane
+        const face = modular ? idx % faceCount : idx
+        const regionBase = modular && idx >= faceCount ? faceCount : 0
+        const bx = face % bw
+        const by = Math.floor(face / bw)
+        // modular slots are irregular (wide/gutter): lattice size-N block snap would fold
+        // gutter columns into neighboring wide cells — keep the hit slot as the quantum
+        const [ax, ay] = modular
+          ? brushSnap && !free
+            ? [bx, by]
+            : brushAnchor(bx, by, brush.size, false)
+          : brushAnchor(bx, by, brush.size, brushSnap && !free)
         // keep orbit × tip within the stamp budget on huge repeat lattices: the limit
         // short-circuits the lattice enumeration instead of slicing a 4K-point orbit after
         const cap = Math.max(64, Math.floor(MAX_STAMPS / tipOffsets.length))
@@ -327,7 +359,7 @@ export function useCanvasStaging({
           for (const [dx, dy] of tipOffsets) {
             const x = ox + dx
             const y = oy + dy
-            if (x >= 0 && y >= 0 && x < bw && y < bh) push(y * bw + x)
+            if (x >= 0 && y >= 0 && x < bw && y < bh) push(regionBase + y * bw + x)
           }
         }
       } else {
@@ -339,11 +371,15 @@ export function useCanvasStaging({
       return stampCells(idxs, erase, dragState, pDoc)
     },
     [
+      arrangement,
+      arrangementSpec,
       grid,
-      grid.count,
-      isSquare,
+      cellCount,
+      rectBuffer,
+      modular,
       bw,
       bh,
+      faceCount,
       brush.size,
       brushSnap,
       symmetry,
@@ -367,14 +403,24 @@ export function useCanvasStaging({
       dragState: DragState,
       pDoc: DocPoint | null,
     ) => {
+      // arrangement: each move paints the cell under the pointer (no lattice Bresenham)
+      if (arrangement) {
+        stampBrush(toIdx, opts.erase, dragState, pDoc, opts.free)
+        return
+      }
       let budget = MAX_STAMPS
-      for (const idx of strokeLineCells(fromIdx, toIdx, isSquare, bw, grid)) {
-        if (idx < 0 || idx >= grid.count) continue
+      // modular dual-region: Bresenham in face space, keep the stroke on the start region's plane
+      const fromFace = modular ? fromIdx % faceCount : fromIdx
+      const toFace = modular ? toIdx % faceCount : toIdx
+      const regionBase = modular && fromIdx >= faceCount ? faceCount : 0
+      for (const face of strokeLineCells(fromFace, toFace, rectBuffer, bw, grid)) {
+        const idx = modular ? regionBase + face : face
+        if (idx < 0 || idx >= cellCount) continue
         budget -= stampBrush(idx, opts.erase, dragState, pDoc, opts.free)
         if (budget <= 0) break
       }
     },
-    [grid, isSquare, bw, stampBrush],
+    [arrangement, grid, rectBuffer, bw, cellCount, faceCount, modular, stampBrush],
   )
 
   /** Stamp the tip pattern at one buffer anchor, bounds-checked */
@@ -719,6 +765,10 @@ export function useCanvasStaging({
     shapeStartRef,
     shapeLastRef,
     isSquare,
+    modular,
+    modularGrid,
+    arrangement,
+    arrangementSpec,
     grid,
     bw,
     bh,

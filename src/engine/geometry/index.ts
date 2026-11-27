@@ -1,3 +1,4 @@
+import { arrangementBuildGeometry } from '../arrangement/index.ts'
 import { cellShapeFragment } from '../cell-shapes/index.ts'
 import { paletteLuma, toneScale } from '../color/color.ts'
 import type { Doc, ElementStyle, Link } from '../core/doc'
@@ -6,6 +7,7 @@ import { visibleObjs } from '../core/scene'
 import { isStrokeOn, strokeColorOf } from '../core/stroke.ts'
 import { gridBuildGeometry, gridMetaballField } from '../grids/geometry.ts'
 import { docGrid, isPlainSquare, makeGrid } from '../grids/index.ts'
+import { makeModularGrid, modularBuildGeometry } from '../modular/index.ts'
 import { evalGraphMemo } from '../nodes/eval-memo.ts'
 import { elementStyleKey, elementGeometry } from './elements.ts'
 import { createInlayColorOf, inlayFragment, isInlayOn } from './inlay.ts'
@@ -131,7 +133,19 @@ function sceneGeometry(doc: Doc, staging?: Staging): Geometry {
     }
     if (cells.every((v) => v === 0) && links.length === 0) continue
     const scoped: Doc = { ...doc, cells, cellObj: cellObjs, links }
-    if (doc.styleScope === 'element') {
+    if (doc.docKind === 'arrangement' && doc.arrangement) {
+      paths.push(
+        ...arrangementBuildGeometry(doc.arrangement, cells, staging?.palette ?? doc.palette),
+      )
+    } else if (doc.docKind === 'modular' && doc.modular) {
+      paths.push(
+        ...modularBuildGeometry(
+          makeModularGrid(doc.modular),
+          cells,
+          staging?.palette ?? doc.palette,
+        ),
+      )
+    } else if (doc.styleScope === 'element') {
       paths.push(...elementGeometry(scoped, cells, links, undefined, preview).paths)
     } else if (isPlainSquare(scoped)) {
       paths.push(...squareModeGeometry(scoped, cells, links, preview))
@@ -147,6 +161,20 @@ export function buildGeometry(doc: Doc, staging?: Staging): Geometry {
   const cells = mergedCells(doc, staging)
   const links = staging?.links ?? doc.links
   const preview = Boolean(staging && staging.cells && staging.cells.size > 0)
+  if (doc.docKind === 'arrangement' && doc.arrangement) {
+    return {
+      paths: arrangementBuildGeometry(doc.arrangement, cells, staging?.palette ?? doc.palette),
+    }
+  }
+  if (doc.docKind === 'modular' && doc.modular) {
+    return {
+      paths: modularBuildGeometry(
+        makeModularGrid(doc.modular),
+        cells,
+        staging?.palette ?? doc.palette,
+      ),
+    }
+  }
   const fused = fusedSceneGeometry(doc, staging, preview)
   if (fused) return fused
   if (doc.styleScope === 'element' && (doc.cellObj || staging?.objs)) {

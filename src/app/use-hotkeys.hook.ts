@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
 import { shiftTarget } from '../engine/core/scene.ts'
+import { isToolAllowed } from '../features/tools/tools-for-doc.util.ts'
 import { useStore, undo, redo, type Tool } from '../state/editor.store.ts'
 
 const toolKeys: Record<string, Tool> = {
@@ -133,12 +134,17 @@ export function useHotkeys(): void {
       }
       if (!mod && toolKeys[key]) {
         // plain H is the hand tool; Shift+H stays on the heart shape (the only shifted tool key)
-        useStore.getState().setTool(key === 'h' && e.shiftKey ? 'heart' : toolKeys[key])
+        const next: Tool = key === 'h' && e.shiftKey ? 'heart' : toolKeys[key]
+        const s = useStore.getState()
+        if (!isToolAllowed(s.doc, next)) return
+        s.setTool(next)
         return
       }
       if (!mod && (key === '[' || key === ']')) {
-        e.preventDefault()
         const s = useStore.getState()
+        // arrangement paints whole faces — brush size does nothing there
+        if (s.doc.docKind === 'arrangement') return
+        e.preventDefault()
         s.patchBrush({ size: s.brush.size + (key === ']' ? 1 : -1) })
       }
     }

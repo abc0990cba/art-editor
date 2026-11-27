@@ -1,4 +1,5 @@
 import { convertGridDoc, convertLink, gridConvertMap, type GridType } from '../grids'
+import { normalizeModularDoc } from '../modular/normalize.ts'
 import { nodeDef } from '../nodes'
 import type { Doc, Link, SubDetail } from './doc'
 import { changeSub, resizeDoc } from './doc-resize'
@@ -71,12 +72,15 @@ export function convertedGridDoc(
 
 /**
  * Bring a legacy element-scope document into the scene model (one layer, one object per element).
- * Global-scope documents stay flat — their layers UI shows the scope hint.
+ * Global-scope documents stay flat — their layers UI shows the scope hint. Modular docs are first
+ * expanded to the full track×track buffer so gutter/crossing paint indices are valid.
  */
 export function ensureScene(doc: Doc): Doc {
-  if (doc.layers) return doc
-  if (doc.styleScope !== 'element') return doc
-  return syncDoc({ ...doc, ...sceneFromLegacy(doc) })
+  const normalized = normalizeModularDoc(doc)
+  const modularFixed = normalized !== doc
+  if (normalized.layers) return modularFixed ? syncDoc(normalized) : normalized
+  if (normalized.styleScope !== 'element') return normalized
+  return syncDoc({ ...normalized, ...sceneFromLegacy(normalized) })
 }
 
 /* ----------------------------- tree editing (pure) ----------------------------- */

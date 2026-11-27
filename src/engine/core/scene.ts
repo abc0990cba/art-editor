@@ -255,12 +255,21 @@ interface Composite {
 // derived buffers keep stable identities across renders.
 const compositeCache = new WeakMap<SceneLayer[], Composite>()
 
+function compositeLength(doc: Doc): number {
+  if (doc.docKind === 'modular' && doc.modular) {
+    // buffer is the full track×track matrix (cols/rows already synced to it)
+    return Math.max(doc.cols * doc.rows, 1)
+  }
+  if (doc.docKind === 'arrangement') {
+    return Math.max(doc.cols * doc.rows, 1)
+  }
+  // non-square lattices may exceed cols×rows (rhombille / octasquare) — match project-parse
+  return Math.max(doc.cols * doc.sub * doc.rows * doc.sub, docGrid(doc).count)
+}
+
 function buildComposite(doc: Doc, dims: string): Composite {
-  // non-square lattices index cells by grid count, which can exceed the cols×rows buffer
-  // (rhombille's 3 faces per hex, octasquare's gap squares) — allocate the larger of the two,
-  // mirroring the load-time allocation in project-parse
   const grid = docGrid(doc)
-  const length = Math.max(doc.cols * doc.sub * doc.rows * doc.sub, grid.count)
+  const length = compositeLength(doc)
   const cells = new Uint16Array(length)
   const cellObj = new Uint32Array(length)
   const links: Link[] = []
@@ -342,7 +351,11 @@ export function syncDoc(doc: Doc): Doc {
   // the base palette fingerprint is part of the key: graph colors resolve against it,
   // so a palette edit must rebuild the derived palette and re-evaluate the graphs;
   // rotation/even-ness feed the grid the transform nodes evaluate against
-  const dims = `${doc.gridType}|${doc.cols}|${doc.rows}|${doc.sub}|${doc.gridRotation ?? 0}|${doc.radialEven ? 'e' : 'u'}|${doc.palette.join(',')}`
+  const modularKey =
+    doc.docKind === 'modular' && doc.modular
+      ? `|mod:${doc.modular.slotCols}x${doc.modular.slotRows}:${doc.modular.colPattern.wide}/${doc.modular.colPattern.gutter}:${doc.modular.module.cornerRadius}:${doc.modular.module.inset}`
+      : ''
+  const dims = `${doc.gridType}|${doc.cols}|${doc.rows}|${doc.sub}|${doc.gridRotation ?? 0}|${doc.radialEven ? 'e' : 'u'}|${doc.palette.join(',')}${modularKey}`
   let cached = compositeCache.get(layers)
   if (!cached || cached.dims !== dims) {
     cached = buildComposite(doc, dims)

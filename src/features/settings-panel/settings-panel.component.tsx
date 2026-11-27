@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { PALETTES, matchedPresetId } from '../../engine/color/index.ts'
 import { serializeGpl, serializeHex } from '../../engine/color/palette-io.ts'
+import { isArrangementDoc, isModularDoc } from '../../engine/core/doc.ts'
 import { isPlainSquare } from '../../engine/grids/index.ts'
 import {
   BUILTIN_PRESETS,
@@ -25,8 +26,10 @@ import {
   NodePresetsPanel,
   ObjectGraphPanel,
 } from '../nodes-editor/object-graph-panel.component.tsx'
+import { ArrangementSection } from './arrangement-section.component.tsx'
 import { BrushSection } from './brush-section.component.tsx'
 import { CanvasSection } from './canvas-section.component.tsx'
+import { ModularSection } from './modular-section.component.tsx'
 import { PresetsDialog } from './presets-dialog.component.tsx'
 import { StyleSection } from './style-section.component.tsx'
 import { SymmetrySection } from './symmetry-section.component.tsx'
@@ -340,10 +343,10 @@ export function SettingsPanel({
         </Section>
 
         <LayersPanel />
-        <NodePresetsPanel />
-        <ObjectGraphPanel />
-        <BrushSection />
-        <GlyphEditor />
+        {!isModularDoc(doc) && !isArrangementDoc(doc) && <NodePresetsPanel />}
+        {!isModularDoc(doc) && !isArrangementDoc(doc) && <ObjectGraphPanel />}
+        {!isArrangementDoc(doc) && <BrushSection />}
+        {!isModularDoc(doc) && !isArrangementDoc(doc) && <GlyphEditor />}
         <Section title={t('panel.presets')} icon="presets">
           <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
             {allPresets.map((p) => {
@@ -398,17 +401,24 @@ export function SettingsPanel({
           </Section>
         )}
 
-        <StyleSection
-          target={target}
-          doc={doc}
-          selection={selection}
-          clearSelection={clearSelection}
-          setStyleScope={setStyleScope}
-        />
+        {!isModularDoc(doc) && !isArrangementDoc(doc) && (
+          <StyleSection
+            target={target}
+            doc={doc}
+            selection={selection}
+            clearSelection={clearSelection}
+            setStyleScope={setStyleScope}
+          />
+        )}
 
-        {isPlainSquare(doc) && <TextureSection target={target} />}
+        {!isModularDoc(doc) && !isArrangementDoc(doc) && isPlainSquare(doc) && (
+          <TextureSection target={target} />
+        )}
 
-        <SymmetrySection />
+        {!isModularDoc(doc) && !isArrangementDoc(doc) && <SymmetrySection />}
+
+        <ModularSection />
+        <ArrangementSection />
 
         <CanvasSection />
       </div>

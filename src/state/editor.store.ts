@@ -6,6 +6,7 @@ import type { PalettePreset } from '../engine/color/index.ts'
 import type {
   Connectivity,
   Doc,
+  ModularSquareSpec,
   ExtrudeSettings,
   GridType,
   Link,
@@ -265,6 +266,10 @@ export interface State {
   replacePalette: (colors: string[]) => void
   loadDoc: (doc: Doc) => void
   newDoc: () => void
+  newModularDoc: () => void
+  setModularSpec: (spec: ModularSquareSpec) => void
+  newArrangementDoc: (gridId?: string) => void
+  setArrangementGrid: (gridId: string) => void
   /** Replace the canvas with converted photo pixels (square grid); one undoable step */
   importPixels: (r: ImportResult) => void
   // preset library actions

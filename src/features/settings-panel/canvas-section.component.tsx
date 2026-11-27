@@ -1,3 +1,4 @@
+import { isArrangementDoc, isModularDoc } from '../../engine/core/doc.ts'
 import { isPlainSquare } from '../../engine/grids/index.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
 import { CheckRow, Chip, ColorInput, Section, Slider } from '../../shared/ui/index.tsx'
@@ -8,6 +9,8 @@ import { useStore } from '../../state/editor.store.ts'
 export function CanvasSection() {
   const { t } = useI18n()
   const doc = useStore((s) => s.doc)
+  const modular = isModularDoc(doc)
+  const arrangement = isArrangementDoc(doc)
   const setRadialEven = useStore((s) => s.setRadialEven)
   const fillScope = useStore((s) => s.fillScope)
   const setFillScope = useStore((s) => s.setFillScope)
@@ -24,7 +27,7 @@ export function CanvasSection() {
 
   return (
     <Section title={t('panel.canvas')} icon="canvas">
-      {doc.gridType === 'radial' && (
+      {!arrangement && !modular && doc.gridType === 'radial' && (
         <>
           <CheckRow
             label={t('grid.evenCells')}
@@ -49,7 +52,7 @@ export function CanvasSection() {
           </div>
         </>
       )}
-      {isPlainSquare(doc) && (
+      {!arrangement && !modular && isPlainSquare(doc) && (
         <>
           <div className="text-body flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
             <span>{t('fill.scope')}</span>
@@ -85,16 +88,18 @@ export function CanvasSection() {
           </div>
         </>
       )}
-      <Slider
-        label={t('canvas.connectorWidth')}
-        title={t('canvas.connectorWidth.desc')}
-        value={doc.connectorWidth}
-        min={0.05}
-        max={1}
-        step={0.01}
-        display={pct}
-        onChange={setConnectorWidth}
-      />
+      {!arrangement && (
+        <Slider
+          label={t('canvas.connectorWidth')}
+          title={t('canvas.connectorWidth.desc')}
+          value={doc.connectorWidth}
+          min={0.05}
+          max={1}
+          step={0.01}
+          display={pct}
+          onChange={setConnectorWidth}
+        />
+      )}
       <div className="text-body flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
         <Tooltip label={t('canvas.bg.desc')}>
           <span>{t('canvas.bg')}</span>
@@ -114,7 +119,7 @@ export function CanvasSection() {
         checked={showGrid}
         onChange={setShowGrid}
       />
-      {doc.renderMode === 'metaball' && (
+      {!arrangement && doc.renderMode === 'metaball' && (
         <CheckRow
           label={t('canvas.diffusion')}
           title={t('canvas.diffusion.desc')}
@@ -122,17 +127,19 @@ export function CanvasSection() {
           onChange={setShowDiffusionGuides}
         />
       )}
-      <Slider
-        label={t('grid.emphasis')}
-        title={t('grid.emphasis.desc')}
-        value={gridEmphasis}
-        min={0}
-        max={16}
-        step={1}
-        int
-        display={(v) => (v < 2 ? t('grid.emphasis.off') : `${v}`)}
-        onChange={setGridEmphasis}
-      />
+      {!arrangement && (
+        <Slider
+          label={t('grid.emphasis')}
+          title={t('grid.emphasis.desc')}
+          value={gridEmphasis}
+          min={0}
+          max={16}
+          step={1}
+          int
+          display={(v) => (v < 2 ? t('grid.emphasis.off') : `${v}`)}
+          onChange={setGridEmphasis}
+        />
+      )}
     </Section>
   )
 }

@@ -162,6 +162,23 @@ export const en = {
   'project.apply': 'Apply',
   'project.size': 'Canvas size',
   'project.grid': 'Grid type',
+  'project.canvasKind.lattice': 'Lattice',
+  'project.canvasKind.modular': 'Modular',
+  'project.canvasKind.arrangement': 'Arrangement',
+  'arrangement.section': 'Construction grids',
+  'arrangement.hint': 'Fill cells cut by guide lines and circles — CreateX-style face paint.',
+  'arrangement.createHint':
+    'A 240×240 board of intersecting guides. Pick a grid in the canvas panel after create.',
+  'modular.section': 'Modular grid',
+  'modular.slotCols': 'Wide columns',
+  'modular.slotRows': 'Wide rows',
+  'modular.wide': 'Wide track',
+  'modular.gutter': 'Gutter track',
+  'modular.syncAxes': 'Sync row pattern to columns',
+  'modular.cornerRadius': 'Module corner radius',
+  'modular.inset': 'Module inset',
+  'modular.dsl.desc':
+    'Number, comma list, or safe DSL (i, n, W, g; sin/cos/lerp/min/max; ternary).',
   'num.scrub':
     'Drag left/right to change; click to type an exact value; Shift for finer steps; ↑/↓ and wheel to step',
 
