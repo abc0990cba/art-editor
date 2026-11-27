@@ -1,10 +1,10 @@
-/** Custom construction-grid library: clone templates, import/export JSON packs, save to IndexedDB. */
+/** Custom construction-grid library: author blank, edit, clone templates, import/export packs. */
 import { useEffect, useState } from 'react'
 
 import {
+  blankGridRecipe,
   cloneRecipeTemplate,
   getRecipe,
-  isRecipeGridId,
   listExtraGrids,
   listLibraryGrids,
   parseGridRecipePack,
@@ -21,6 +21,11 @@ import { Chip, TextField } from '../../shared/ui/index.tsx'
 import { ensureConstructionGridLibrary } from '../../state/construction-grid-library.util.ts'
 import { useStore } from '../../state/editor.store.ts'
 import { deleteConstructionGrid, saveConstructionGrid } from '../../storage/construction-grids.ts'
+import {
+  ArrangementRecipeThumbs,
+  type RecipeAuthorDraft,
+} from './arrangement-recipe-thumbs.component.tsx'
+import { GridAuthorDialog } from './grid-author-dialog.component.tsx'
 
 async function persistRecipe(recipe: GridRecipe): Promise<void> {
   upsertRecipe(recipe)
@@ -48,6 +53,7 @@ export function ArrangementRecipeLib({
   const [, bump] = useState(0)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [author, setAuthor] = useState<RecipeAuthorDraft | null>(null)
   const setArrangementGrid = useStore((s) => s.setArrangementGrid)
 
   useEffect(() => {
@@ -66,9 +72,10 @@ export function ArrangementRecipeLib({
       setArrangementGrid(recipe.id, recipeDefaults(recipe))
       setName('')
       refresh()
-    } finally {
-      setBusy(false)
+    } catch {
+      /* keep UI usable */
     }
+    setBusy(false)
   }
 
   const remove = async (id: string) => {
@@ -81,9 +88,10 @@ export function ArrangementRecipeLib({
         if (fallback) onSelect(fallback.id)
       }
       refresh()
-    } finally {
-      setBusy(false)
+    } catch {
+      /* keep UI usable */
     }
+    setBusy(false)
   }
 
   const exportPack = () => {
@@ -91,66 +99,58 @@ export function ArrangementRecipeLib({
       .map((g) => getRecipe(g.id))
       .filter((r): r is GridRecipe => r != null)
     if (grids.length === 0) return
-    const body = serializeRecipePack({
-      version: 1,
-      name: 'Ditherlab construction grids',
-      grids,
-    })
-    download(new Blob([body], { type: 'application/json' }), 'construction-grids.json')
+    download(
+      new Blob(
+        [
+          serializeRecipePack({
+            version: 1,
+            name: 'Ditherlab construction grids',
+            grids,
+          }),
+        ],
+        { type: 'application/json' },
+      ),
+      'construction-grids.json',
+    )
   }
 
   const importPack = async (file: File) => {
     setBusy(true)
     try {
-      const text = await file.text()
-      const pack = parseGridRecipePack(JSON.parse(text) as unknown)
-      if (!pack) return
-      for (const recipe of pack.grids) await persistRecipe(recipe)
-      refresh()
-    } finally {
-      setBusy(false)
+      const pack = parseGridRecipePack(JSON.parse(await file.text()) as unknown)
+      if (pack) {
+        for (const recipe of pack.grids) await persistRecipe(recipe)
+        refresh()
+      }
+    } catch {
+      /* keep UI usable */
     }
+    setBusy(false)
   }
 
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-muted text-[10px]">{t('arrangement.custom')}</p>
-      {customs.length > 0 && (
-        <div className="grid grid-cols-2 gap-1.5">
-          {customs.map((g) => (
-            <div key={g.id} className="bg-chip relative flex flex-col gap-1 rounded-md p-1.5">
-              <button
-                type="button"
-                title={g.hint}
-                aria-pressed={g.id === currentId}
-                onClick={() => onSelect(g.id)}
-                className={`flex flex-col gap-1 text-left ${
-                  g.id === currentId ? 'ring-fg ring-1' : ''
-                }`}
-              >
-                <svg viewBox="0 0 240 240" className="text-muted aspect-square w-full" aria-hidden>
-                  <path d={thumb(g.id)} fill="none" stroke="currentColor" strokeWidth={1.6} />
-                </svg>
-                <span className="text-body truncate text-[9px] leading-tight">{g.name}</span>
-              </button>
-              {isRecipeGridId(g.id) && (
-                <button
-                  type="button"
-                  className="text-muted hover:text-body absolute top-0.5 right-0.5 text-[9px]"
-                  title={t('arrangement.deleteUser')}
-                  disabled={busy}
-                  onClick={() => void remove(g.id)}
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
+      <ArrangementRecipeThumbs
+        customs={customs}
+        currentId={currentId}
+        busy={busy}
+        thumb={thumb}
+        onSelect={onSelect}
+        onEdit={(id) => {
+          const recipe = getRecipe(id)
+          if (recipe) setAuthor(structuredClone(recipe))
+        }}
+        onRemove={(id) => void remove(id)}
+      />
       <TextField value={name} placeholder={t('arrangement.customName')} onChange={setName} />
       <div className="flex flex-wrap gap-1">
+        <Chip
+          disabled={busy}
+          onClick={() => setAuthor(name.trim() ? blankGridRecipe(name.trim()) : 'blank')}
+        >
+          {t('arrangement.author.new')}
+        </Chip>
         {templates.map((tpl) => (
           <Chip key={tpl.id} disabled={busy} onClick={() => void createFrom(tpl)}>
             {t('arrangement.cloneTemplate')}: {tpl.name}
@@ -176,6 +176,16 @@ export function ArrangementRecipeLib({
           />
         </label>
       </div>
+      {author !== null && (
+        <GridAuthorDialog
+          initial={author === 'blank' ? null : author}
+          onClose={() => setAuthor(null)}
+          onSaved={() => {
+            setName('')
+            refresh()
+          }}
+        />
+      )}
     </div>
   )
 }

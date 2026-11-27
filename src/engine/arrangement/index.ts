@@ -50,13 +50,21 @@ export {
   arrangementOverlayPaths,
 } from './render.ts'
 export {
+  RECIPE_OP_KINDS,
+  blankGridRecipe,
+  buildRecipePrimitives,
   cloneRecipeTemplate,
+  defaultRecipeOp,
   isRecipeGridId,
   parseGridRecipePack,
   recipeDefaults,
+  recipeOpLabel,
   recipeTemplates,
   serializeRecipePack,
   type GridRecipe,
+  type RecipeOp,
+  type RecipeOpKind,
+  type RecipeStampOp,
 } from './recipe.ts'
 export { getRecipe, removeRecipe, upsertRecipe, upsertRecipes } from './recipe-registry.util.ts'
 export { STARTER_PACK } from './packs/starter.pack.ts'

@@ -3,19 +3,9 @@
  * guide primitives as hand-written GridDef.build functions. Enables UI authoring, IndexedDB
  * libraries, bundled packs, and per-doc snapshots without shipping new TypeScript.
  */
-import { cellFillPrimitives, type CellFillShape } from './cell-fills.ts'
-import { BOARD, type Primitive } from './geometry.ts'
+import type { Primitive } from './geometry.ts'
 import { defaultParams, resolveParams, type GridParamDef, type GridParams } from './grid-params.ts'
-import {
-  parallels,
-  rings,
-  squares,
-  through,
-  trackCellFills,
-  trackSquares,
-  type GridDef,
-  type GridFamily,
-} from './grids.ts'
+import { type GridDef, type GridFamily } from './grids.ts'
 import {
   TONE_CIRCLES_IN_SQUARES,
   TONE_LINES,
@@ -23,17 +13,12 @@ import {
   TONE_SPOKES_RINGS,
   type GuideToneChannel,
 } from './guide-tones.ts'
+import { buildOpPrimitives, parseRecipeOp, type RecipeOp } from './recipe-ops.ts'
+
+export type { RecipeOp, RecipeOpKind, RecipeStampOp } from './recipe-ops.ts'
+export { RECIPE_OP_KINDS, defaultRecipeOp, parseRecipeOp, recipeOpLabel } from './recipe-ops.ts'
 
 export const RECIPE_ID_PREFIX = 'recipe:'
-
-/** One guide-producing layer; params are read from the resolved recipe knobs. */
-export type RecipeOp =
-  | { op: 'orthoTracks' }
-  | { op: 'cellFills' }
-  | { op: 'squares' }
-  | { op: 'parallels'; angle: number }
-  | { op: 'spokes'; count?: number }
-  | { op: 'rings'; cx?: number; cy?: number }
 
 export interface GridRecipe {
   version: 1
@@ -51,9 +36,6 @@ export interface GridRecipePack {
   grids: GridRecipe[]
 }
 
-const S = BOARD
-const C = S / 2
-
 export function isRecipeGridId(id: string): boolean {
   return id.startsWith(RECIPE_ID_PREFIX)
 }
@@ -69,60 +51,19 @@ export function newRecipeId(): string {
   return `${RECIPE_ID_PREFIX}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-function num(p: GridParams, key: string, fallback: number): number {
-  const v = p[key]
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback
-}
-
-function orthoTrackGuides(p: GridParams): Primitive[] {
-  if (num(p, 'alt', 0) >= 0.5) return trackSquares(num(p, 'wide', 20), num(p, 'gutter', 8))
-  return squares(num(p, 'step', 15))
-}
-
-function cellFillGuides(p: GridParams): Primitive[] {
-  const wapple = Math.round(num(p, 'cornerStyle', 0)) >= 1 || Math.round(num(p, 'shape', 0)) >= 2
-  const fillShape: CellFillShape = wapple ? 2 : 1
-  const inner = num(p, 'inner', 0.85)
-  const innerNarrow = num(p, 'innerNarrow', inner)
-  const round = num(p, 'round', 0)
-  const roundNarrow = num(p, 'roundNarrow', round)
-  const corner = num(p, 'corner', 8)
-  const cornerNarrow = num(p, 'cornerNarrow', 3)
-  if (num(p, 'alt', 0) >= 0.5) {
-    return trackCellFills({
-      wide: num(p, 'wide', 24),
-      gutter: num(p, 'gutter', 10),
-      shape: fillShape,
-      inner,
-      innerNarrow,
-      round,
-      roundNarrow,
-      corner,
-      cornerNarrow,
-    })
+/** Empty recipe for the Grid Author (not persisted until it has ≥1 layer). */
+export function blankGridRecipe(name = 'Custom grid'): GridRecipe {
+  return {
+    version: 1,
+    id: newRecipeId(),
+    name: name.trim().slice(0, 48) || 'Custom grid',
+    family: 'straight',
+    hint: 'User-authored construction grid',
+    params: [
+      { id: 'step', labelKey: 'arrangement.param.step', min: 5, max: 80, step: 1, default: 20 },
+    ],
+    layers: [],
   }
-  const cell = num(p, 'step', 20)
-  const out: Primitive[] = []
-  for (let y = 0; y < S - 1e-6; y += cell) {
-    for (let x = 0; x < S - 1e-6; x += cell) {
-      const w = Math.min(cell, S - x)
-      const h = Math.min(cell, S - y)
-      if (w < 1 || h < 1) continue
-      out.push(
-        ...cellFillPrimitives({
-          x,
-          y,
-          w,
-          h,
-          shape: fillShape,
-          inner,
-          round,
-          corner,
-        }),
-      )
-    }
-  }
-  return out
 }
 
 /** Compile recipe layers against resolved params into guide primitives. */
@@ -130,36 +71,7 @@ export function buildRecipePrimitives(recipe: GridRecipe, params: GridParams): P
   const p = resolveParams(recipe.params, params)
   const out: Primitive[] = []
   for (const layer of recipe.layers) {
-    switch (layer.op) {
-      case 'orthoTracks':
-        out.push(...orthoTrackGuides(p))
-        break
-      case 'squares':
-        out.push(...squares(num(p, 'step', 15)))
-        break
-      case 'cellFills':
-        out.push(...cellFillGuides(p))
-        break
-      case 'parallels':
-        out.push(...parallels(layer.angle, Math.max(2, num(p, 'step', 15))))
-        break
-      case 'spokes': {
-        const count = Math.max(2, Math.round(layer.count ?? num(p, 'spokes', 12)))
-        const deg = 180 / count
-        for (let k = 0; k < count; k++) out.push(through(C, C, k * deg))
-        break
-      }
-      case 'rings': {
-        const step = num(p, 'ringStep', num(p, 'step', 15))
-        const count = Math.max(1, Math.round(num(p, 'count', 8)))
-        const cx = layer.cx ?? C
-        const cy = layer.cy ?? C
-        out.push(...rings(cx, cy, step, count))
-        break
-      }
-      default:
-        break
-    }
+    out.push(...buildOpPrimitives(layer, p))
   }
   return out
 }
@@ -170,7 +82,9 @@ function tonesForLayers(layers: readonly RecipeOp[]): readonly GuideToneChannel[
     return TONE_CIRCLES_IN_SQUARES
   }
   if (ops.has('spokes') && ops.has('rings')) return TONE_SPOKES_RINGS
-  if (ops.has('rings') || ops.has('cellFills')) return TONE_LINES_CIRCLES
+  if (ops.has('rings') || ops.has('cellFills') || ops.has('circle') || ops.has('hexLattice')) {
+    return TONE_LINES_CIRCLES
+  }
   return TONE_LINES
 }
 
@@ -313,24 +227,6 @@ function parseParamDef(raw: unknown): GridParamDef | null {
   return { id, labelKey, min, max, step, default: def }
 }
 
-function parseOp(raw: unknown): RecipeOp | null {
-  if (!raw || typeof raw !== 'object') return null
-  const o = raw as Record<string, unknown>
-  const op = o['op']
-  if (op === 'orthoTracks' || op === 'cellFills' || op === 'squares') return { op }
-  if (op === 'parallels' && typeof o['angle'] === 'number') return { op, angle: o['angle'] }
-  if (op === 'spokes') {
-    return typeof o['count'] === 'number' ? { op, count: o['count'] } : { op }
-  }
-  if (op === 'rings') {
-    const layer: RecipeOp = { op: 'rings' }
-    if (typeof o['cx'] === 'number') (layer as { cx?: number }).cx = o['cx']
-    if (typeof o['cy'] === 'number') (layer as { cy?: number }).cy = o['cy']
-    return layer
-  }
-  return null
-}
-
 function parseRecipeParams(raw: unknown): GridParamDef[] {
   if (!Array.isArray(raw)) return []
   const params: GridParamDef[] = []
@@ -345,7 +241,7 @@ function parseRecipeLayers(raw: unknown): RecipeOp[] {
   if (!Array.isArray(raw)) return []
   const layers: RecipeOp[] = []
   for (const item of raw) {
-    const layer = parseOp(item)
+    const layer = parseRecipeOp(item)
     if (layer) layers.push(layer)
   }
   return layers
@@ -364,7 +260,6 @@ export function parseGridRecipe(raw: unknown): GridRecipe | null {
   const name = typeof o['name'] === 'string' ? o['name'] : ''
   const family = o['family']
   const hint = typeof o['hint'] === 'string' ? o['hint'] : ''
-  // reject bare builtin ids (no namespace); require recipe: or other namespaced ids
   if (!id || !name || !isGridFamily(family)) return null
   if (!isRecipeGridId(id) && !id.includes(':')) return null
   const params = parseRecipeParams(o['params'])
