@@ -2,9 +2,10 @@
 import { useMemo, useState } from 'react'
 
 import {
+  applyRecipeOpXform,
   arrangementOverlayPath,
   blankGridRecipe,
-  buildRecipePrimitives,
+  buildOpPrimitives,
   defaultRecipeOp,
   recipeDefaults,
   upsertRecipe,
@@ -21,6 +22,7 @@ import { useStore } from '../../state/editor.store.ts'
 import { saveConstructionGrid } from '../../storage/construction-grids.ts'
 import { GridAuthorInspector } from './grid-author-inspector.component.tsx'
 import { GridAuthorOps } from './grid-author-ops.component.tsx'
+import { GridAuthorPreview } from './grid-author-preview.component.tsx'
 
 async function persistRecipe(recipe: GridRecipe): Promise<void> {
   upsertRecipe(recipe)
@@ -34,31 +36,11 @@ async function persistRecipe(recipe: GridRecipe): Promise<void> {
   })
 }
 
-export function GridAuthorDialog({
-  initial,
-  onClose,
-  onSaved,
-}: {
-  initial?: GridRecipe | null
-  onClose: () => void
-  onSaved: (recipe: GridRecipe) => void
-}) {
-  const { t } = useI18n()
-  const setArrangementGrid = useStore((s) => s.setArrangementGrid)
+function useAuthorStack(initial: GridRecipe | null | undefined) {
   const [recipe, setRecipe] = useState<GridRecipe>(() =>
     initial ? structuredClone(initial) : blankGridRecipe(),
   )
   const [selected, setSelected] = useState(() => (initial && initial.layers.length > 0 ? 0 : -1))
-  const [busy, setBusy] = useState(false)
-
-  const previewPath = useMemo(() => {
-    if (recipe.layers.length === 0) return ''
-    const prims = buildRecipePrimitives(recipe, recipeDefaults(recipe))
-    return arrangementOverlayPath(prims)
-  }, [recipe])
-
-  const selectedOp =
-    selected >= 0 && selected < recipe.layers.length ? recipe.layers[selected]! : null
 
   const setLayers = (layers: RecipeOp[], nextSelected = selected) => {
     setRecipe((r) => ({ ...r, layers }))
@@ -70,21 +52,33 @@ export function GridAuthorDialog({
     setLayers(next, next.length - 1)
   }
 
-  const deleteOp = () => {
-    if (selected < 0) return
-    const next = recipe.layers.filter((_, i) => i !== selected)
-    const nextSel = next.length === 0 ? -1 : Math.min(selected, next.length - 1)
+  const deleteAt = (index: number) => {
+    const next = recipe.layers.filter((_, i) => i !== index)
+    let nextSel = selected
+    if (selected === index) nextSel = next.length === 0 ? -1 : Math.min(index, next.length - 1)
+    else if (selected > index) nextSel = selected - 1
     setLayers(next, nextSel)
   }
 
-  const moveOp = (dir: -1 | 1) => {
-    const j = selected + dir
-    if (selected < 0 || j < 0 || j >= recipe.layers.length) return
+  const reorder = (from: number, to: number) => {
+    if (from === to) return
     const next = recipe.layers.slice()
-    const tmp = next[selected]!
-    next[selected] = next[j]!
-    next[j] = tmp
-    setLayers(next, j)
+    const [item] = next.splice(from, 1)
+    if (!item) return
+    next.splice(to, 0, item)
+    let nextSel = selected
+    if (selected === from) nextSel = to
+    else if (from < selected && to >= selected) nextSel = selected - 1
+    else if (from > selected && to <= selected) nextSel = selected + 1
+    setLayers(next, nextSel)
+  }
+
+  const setOpacity = (index: number, opacity: number) => {
+    const next = recipe.layers.slice()
+    const cur = next[index]
+    if (!cur) return
+    next[index] = { ...cur, opacity }
+    setLayers(next, selected)
   }
 
   const patchSelected = (op: RecipeOp) => {
@@ -94,83 +88,110 @@ export function GridAuthorDialog({
     setLayers(next, selected)
   }
 
+  return {
+    recipe,
+    setRecipe,
+    selected,
+    setSelected,
+    addOp,
+    deleteAt,
+    reorder,
+    setOpacity,
+    patchSelected,
+  }
+}
+
+export function GridAuthorDialog({
+  initial,
+  onClose,
+  onSaved,
+}: {
+  initial?: GridRecipe | null
+  onClose: () => void
+  onSaved: (recipe: GridRecipe) => void
+}) {
+  const { t } = useI18n()
+  const setArrangementGrid = useStore((s) => s.setArrangementGrid)
+  const requestFit = useStore((s) => s.requestFit)
+  const stack = useAuthorStack(initial)
+  const [busy, setBusy] = useState(false)
+
+  const previewLayers = useMemo(() => {
+    const p = recipeDefaults(stack.recipe)
+    return stack.recipe.layers.map((layer) => {
+      if ((layer.opacity ?? 1) < 0.02) return { d: '', opacity: 0 }
+      const prims = applyRecipeOpXform(buildOpPrimitives(layer, p), layer)
+      return { d: arrangementOverlayPath(prims), opacity: layer.opacity ?? 1 }
+    })
+  }, [stack.recipe])
+
+  const selectedOp =
+    stack.selected >= 0 && stack.selected < stack.recipe.layers.length
+      ? stack.recipe.layers[stack.selected]!
+      : null
+
   const save = async () => {
-    if (recipe.layers.length === 0) return
+    if (stack.recipe.layers.length === 0 || busy) return
     setBusy(true)
     try {
-      const name = recipe.name.trim().slice(0, 48) || 'Custom grid'
-      const toSave: GridRecipe = { ...recipe, name }
+      const name = stack.recipe.name.trim().slice(0, 48) || 'Custom grid'
+      const toSave: GridRecipe = { ...stack.recipe, name }
       await persistRecipe(toSave)
       setArrangementGrid(toSave.id, recipeDefaults(toSave))
+      requestFit()
       onSaved(toSave)
       onClose()
     } catch {
-      /* keep dialog open */
+      setBusy(false)
     }
-    setBusy(false)
   }
 
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose()
+        if (!open && !busy) onClose()
       }}
     >
       <DialogContent
         showCloseButton={false}
-        className="flex w-full flex-col gap-3 overflow-hidden p-4 lg:max-h-[90vh] lg:max-w-4xl lg:rounded-xl"
+        className="flex h-dvh w-full flex-col gap-3 overflow-hidden p-3 lg:h-[min(92vh,920px)] lg:w-[calc(100vw-1.5rem)] lg:max-w-none lg:rounded-xl lg:p-4"
       >
         <div className="flex items-center justify-between gap-2">
           <DialogTitle className="text-body text-sm font-semibold tracking-wide">
             {t('arrangement.author.title')}
           </DialogTitle>
           <Tooltip label={t('dialog.close')}>
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onClose}>
               ×
             </Button>
           </Tooltip>
         </div>
-
         <TextField
-          value={recipe.name}
+          value={stack.recipe.name}
           placeholder={t('arrangement.customName')}
-          onChange={(name) => setRecipe((r) => ({ ...r, name }))}
+          onChange={(name) => stack.setRecipe((r) => ({ ...r, name }))}
         />
-
-        <div className="grid min-h-0 flex-1 gap-3 overflow-hidden lg:grid-cols-[1fr_1.1fr_0.9fr]">
+        <div className="grid min-h-0 flex-1 gap-3 overflow-hidden lg:grid-cols-[minmax(240px,0.9fr)_minmax(0,1.4fr)_minmax(220px,0.85fr)]">
           <GridAuthorOps
-            layers={recipe.layers}
-            selected={selected}
-            onSelect={setSelected}
-            onAdd={addOp}
-            onDelete={deleteOp}
-            onMove={moveOp}
+            layers={stack.recipe.layers}
+            selected={stack.selected}
+            onSelect={stack.setSelected}
+            onAdd={stack.addOp}
+            onDeleteAt={stack.deleteAt}
+            onReorder={stack.reorder}
+            onOpacity={stack.setOpacity}
           />
-          <div className="bg-chip border-line flex aspect-square max-h-[min(52vh,420px)] items-center justify-center rounded-md border p-2 lg:aspect-auto lg:h-full">
-            <svg viewBox="0 0 240 240" className="text-muted h-full w-full" aria-hidden>
-              <rect
-                x={0}
-                y={0}
-                width={240}
-                height={240}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1}
-              />
-              {previewPath ? (
-                <path d={previewPath} fill="none" stroke="currentColor" strokeWidth={1.4} />
-              ) : null}
-            </svg>
-          </div>
-          <div className="max-h-[min(52vh,420px)] overflow-y-auto lg:max-h-none">
-            <GridAuthorInspector op={selectedOp} onChange={patchSelected} />
+          <GridAuthorPreview layers={previewLayers} />
+          <div className="min-h-0 overflow-y-auto">
+            <GridAuthorInspector op={selectedOp} onChange={stack.patchSelected} />
           </div>
         </div>
-
         <div className="flex flex-wrap justify-end gap-1">
-          <Chip onClick={onClose}>{t('projects.cancel')}</Chip>
-          <Chip disabled={busy || recipe.layers.length === 0} onClick={() => void save()}>
+          <Chip disabled={busy} onClick={onClose}>
+            {t('projects.cancel')}
+          </Chip>
+          <Chip disabled={busy || stack.recipe.layers.length === 0} onClick={() => void save()}>
             {t('arrangement.author.save')}
           </Chip>
         </div>

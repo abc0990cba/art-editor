@@ -1,5 +1,6 @@
 /** Parse recipe layer ops from JSON (unknown ops → null for forward-compat). */
 import { BOARD } from './geometry.ts'
+import { isRecipeOpSym } from './recipe-op-xform.ts'
 import type { RecipeOp, RecipeStampOp } from './recipe-ops.ts'
 
 const S = BOARD
@@ -9,11 +10,21 @@ function finite(n: unknown, fallback: number): number {
   return typeof n === 'number' && Number.isFinite(n) ? n : fallback
 }
 
-function withLabel(base: RecipeOp, o: Record<string, unknown>): RecipeOp {
-  if (typeof o['label'] === 'string' && o['label'].trim()) {
-    return { ...base, label: o['label'].trim().slice(0, 32) }
+function withMeta(base: RecipeOp, o: Record<string, unknown>): RecipeOp {
+  const next: RecipeOp = {
+    ...base,
+    ...pickNum(o, 'opacity'),
+    ...pickNum(o, 'rotation'),
+    ...pickNum(o, 'scale'),
+    ...pickNum(o, 'shiftX'),
+    ...pickNum(o, 'shiftY'),
+    ...pickNum(o, 'folds'),
   }
-  return base
+  if (isRecipeOpSym(o['sym'])) next.sym = o['sym']
+  if (typeof o['label'] === 'string' && o['label'].trim()) {
+    next.label = o['label'].trim().slice(0, 32)
+  }
+  return next
 }
 
 /** Spread optional numeric field when present. */
@@ -98,7 +109,7 @@ type OpParser = (o: Record<string, unknown>) => RecipeOp | null
 
 const OP_PARSERS: Record<string, OpParser> = {
   orthoTracks: (o) =>
-    withLabel(
+    withMeta(
       {
         op: 'orthoTracks',
         ...pickNum(o, 'step'),
@@ -109,7 +120,7 @@ const OP_PARSERS: Record<string, OpParser> = {
       o,
     ),
   cellFills: (o) =>
-    withLabel(
+    withMeta(
       {
         op: 'cellFills',
         ...pickNum(o, 'step'),
@@ -121,18 +132,15 @@ const OP_PARSERS: Record<string, OpParser> = {
       },
       o,
     ),
-  squares: (o) => withLabel({ op: 'squares', ...pickNum(o, 'step') }, o),
+  squares: (o) => withMeta({ op: 'squares', ...pickNum(o, 'step') }, o),
   parallels: (o) => {
     if (typeof o['angle'] !== 'number') return null
-    return withLabel({ op: 'parallels', angle: o['angle'], ...pickNum(o, 'step') }, o)
+    return withMeta({ op: 'parallels', angle: o['angle'], ...pickNum(o, 'step') }, o)
   },
   spokes: (o) =>
-    withLabel(
-      { op: 'spokes', ...pickNum(o, 'count'), ...pickNum(o, 'cx'), ...pickNum(o, 'cy') },
-      o,
-    ),
+    withMeta({ op: 'spokes', ...pickNum(o, 'count'), ...pickNum(o, 'cx'), ...pickNum(o, 'cy') }, o),
   rings: (o) =>
-    withLabel(
+    withMeta(
       {
         op: 'rings',
         ...pickNum(o, 'cx'),
@@ -142,18 +150,18 @@ const OP_PARSERS: Record<string, OpParser> = {
       },
       o,
     ),
-  seg: (o) => withLabel(parseSegStamp(o) as RecipeOp, o),
-  circle: (o) => withLabel(parseCircleStamp(o) as RecipeOp, o),
+  seg: (o) => withMeta(parseSegStamp(o) as RecipeOp, o),
+  circle: (o) => withMeta(parseCircleStamp(o) as RecipeOp, o),
   poly: (o) => {
     const points = parsePolyPoints(o['points'])
     if (!points) return null
-    return withLabel({ op: 'poly', points }, o)
+    return withMeta({ op: 'poly', points }, o)
   },
-  hexLattice: (o) => withLabel({ op: 'hexLattice', ...pickNum(o, 'step') }, o),
+  hexLattice: (o) => withMeta({ op: 'hexLattice', ...pickNum(o, 'step') }, o),
   arrayRect: (o) => {
     const stamp = parseStamp(o['stamp'])
     if (!stamp) return null
-    return withLabel(
+    return withMeta(
       {
         op: 'arrayRect',
         cols: Math.max(1, Math.round(finite(o['cols'], 3))),
@@ -170,7 +178,7 @@ const OP_PARSERS: Record<string, OpParser> = {
   arrayRadial: (o) => {
     const stamp = parseStamp(o['stamp'])
     if (!stamp) return null
-    return withLabel(
+    return withMeta(
       {
         op: 'arrayRadial',
         count: Math.max(1, Math.round(finite(o['count'], 6))),
@@ -183,6 +191,69 @@ const OP_PARSERS: Record<string, OpParser> = {
       o,
     )
   },
+  wave: (o) =>
+    withMeta(
+      {
+        op: 'wave',
+        amplitude: finite(o['amplitude'], 18),
+        wavelength: finite(o['wavelength'], 60),
+        ...pickNum(o, 'angle'),
+        ...pickNum(o, 'count'),
+        ...pickNum(o, 'phase'),
+        ...pickNum(o, 'step'),
+      },
+      o,
+    ),
+  spiral: (o) =>
+    withMeta(
+      {
+        op: 'spiral',
+        turns: finite(o['turns'], 4),
+        spacing: finite(o['spacing'], 12),
+        ...pickNum(o, 'cx'),
+        ...pickNum(o, 'cy'),
+        ...pickNum(o, 'phase'),
+      },
+      o,
+    ),
+  rose: (o) =>
+    withMeta(
+      {
+        op: 'rose',
+        petals: Math.max(2, Math.round(finite(o['petals'], 5))),
+        radius: finite(o['radius'], 90),
+        ...pickNum(o, 'cx'),
+        ...pickNum(o, 'cy'),
+      },
+      o,
+    ),
+  star: (o) =>
+    withMeta(
+      {
+        op: 'star',
+        points: Math.max(3, Math.round(finite(o['points'], 5))),
+        rOuter: finite(o['rOuter'], 90),
+        rInner: finite(o['rInner'], 40),
+        ...pickNum(o, 'cx'),
+        ...pickNum(o, 'cy'),
+      },
+      o,
+    ),
+  arcs: (o) =>
+    withMeta(
+      {
+        op: 'arcs',
+        count: Math.max(1, Math.round(finite(o['count'], 5))),
+        step: finite(o['step'], 18),
+        sweep: finite(o['sweep'], 270),
+        ...pickNum(o, 'cx'),
+        ...pickNum(o, 'cy'),
+        ...pickNum(o, 'phase'),
+      },
+      o,
+    ),
+  diamond: (o) => withMeta({ op: 'diamond', ...pickNum(o, 'step') }, o),
+  triLattice: (o) => withMeta({ op: 'triLattice', ...pickNum(o, 'step') }, o),
 }
 
 /** Parse one layer op from JSON; unknown ops → null. */

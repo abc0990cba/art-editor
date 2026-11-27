@@ -13,10 +13,24 @@ import {
   TONE_SPOKES_RINGS,
   type GuideToneChannel,
 } from './guide-tones.ts'
-import { buildOpPrimitives, parseRecipeOp, type RecipeOp } from './recipe-ops.ts'
+import {
+  applyRecipeOpXform,
+  buildOpPrimitives,
+  parseRecipeOp,
+  type RecipeOp,
+} from './recipe-ops.ts'
 
-export type { RecipeOp, RecipeOpKind, RecipeStampOp } from './recipe-ops.ts'
-export { RECIPE_OP_KINDS, defaultRecipeOp, parseRecipeOp, recipeOpLabel } from './recipe-ops.ts'
+export type { RecipeOp, RecipeOpKind, RecipeOpSym, RecipeStampOp } from './recipe-ops.ts'
+export {
+  RECIPE_OP_KINDS,
+  RECIPE_OP_SYM_MODES,
+  applyRecipeOpXform,
+  buildOpPrimitives,
+  defaultRecipeOp,
+  parseRecipeOp,
+  recipeOpKindLabel,
+  recipeOpLabel,
+} from './recipe-ops.ts'
 
 export const RECIPE_ID_PREFIX = 'recipe:'
 
@@ -71,7 +85,9 @@ export function buildRecipePrimitives(recipe: GridRecipe, params: GridParams): P
   const p = resolveParams(recipe.params, params)
   const out: Primitive[] = []
   for (const layer of recipe.layers) {
-    out.push(...buildOpPrimitives(layer, p))
+    if ((layer.opacity ?? 1) < 0.02) continue
+    const prims = applyRecipeOpXform(buildOpPrimitives(layer, p), layer)
+    out.push(...prims)
   }
   return out
 }
@@ -82,7 +98,15 @@ function tonesForLayers(layers: readonly RecipeOp[]): readonly GuideToneChannel[
     return TONE_CIRCLES_IN_SQUARES
   }
   if (ops.has('spokes') && ops.has('rings')) return TONE_SPOKES_RINGS
-  if (ops.has('rings') || ops.has('cellFills') || ops.has('circle') || ops.has('hexLattice')) {
+  if (
+    ops.has('rings') ||
+    ops.has('cellFills') ||
+    ops.has('circle') ||
+    ops.has('hexLattice') ||
+    ops.has('spiral') ||
+    ops.has('rose') ||
+    ops.has('arcs')
+  ) {
     return TONE_LINES_CIRCLES
   }
   return TONE_LINES

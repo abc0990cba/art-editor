@@ -51,19 +51,23 @@ export {
 } from './render.ts'
 export {
   RECIPE_OP_KINDS,
+  RECIPE_OP_SYM_MODES,
+  applyRecipeOpXform,
   blankGridRecipe,
-  buildRecipePrimitives,
+  buildOpPrimitives,
   cloneRecipeTemplate,
   defaultRecipeOp,
   isRecipeGridId,
   parseGridRecipePack,
   recipeDefaults,
+  recipeOpKindLabel,
   recipeOpLabel,
   recipeTemplates,
   serializeRecipePack,
   type GridRecipe,
   type RecipeOp,
   type RecipeOpKind,
+  type RecipeOpSym,
   type RecipeStampOp,
 } from './recipe.ts'
 export { getRecipe, removeRecipe, upsertRecipe, upsertRecipes } from './recipe-registry.util.ts'

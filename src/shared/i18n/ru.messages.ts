@@ -236,6 +236,15 @@ export const ru: Dict = {
   'arrangement.author.pick': 'Выберите элемент, чтобы править параметры.',
   'arrangement.author.label': 'Подпись (необязательно)',
   'arrangement.author.stamp': 'Штамп',
+  'arrangement.author.drag': 'Перетащите, чтобы изменить порядок',
+  'arrangement.author.opacity': 'Прозрачность',
+  'arrangement.author.rotation': 'Поворот',
+  'arrangement.author.scale': 'Масштаб',
+  'arrangement.author.shiftX': 'Сдвиг X',
+  'arrangement.author.shiftY': 'Сдвиг Y',
+  'arrangement.author.transform': 'Трансформ',
+  'arrangement.author.symmetry': 'Симметрия',
+  'arrangement.author.folds': 'Секторы',
   'num.scrub':
     'Тяните влево/вправо, чтобы менять; клик — точный ввод; Shift — мельче шаг; ↑/↓ и колесо — шаг',
 

@@ -180,9 +180,11 @@ export function ArrangementRecipeLib({
         <GridAuthorDialog
           initial={author === 'blank' ? null : author}
           onClose={() => setAuthor(null)}
-          onSaved={() => {
+          onSaved={(recipe) => {
             setName('')
             refresh()
+            onSelect(recipe.id)
+            setAuthor(null)
           }}
         />
       )}

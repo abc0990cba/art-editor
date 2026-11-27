@@ -34,8 +34,9 @@ function withRecipeSnapshot(prev: ArrangementSpec, gridId: string): GridRecipe[]
   const recipe = getRecipe(gridId)
   const existing = prev.recipes ?? []
   if (!recipe) return existing.length > 0 ? existing : undefined
-  if (existing.some((r) => r.id === recipe.id)) return existing
-  return [...existing, recipe]
+  // always refresh the snapshot so edits to a custom recipe stick in the doc
+  const without = existing.filter((r) => r.id !== recipe.id)
+  return [...without, recipe]
 }
 
 function cloneBasis(basis: ArrangementSpec['basis']): ArrangementSpec['basis'] {

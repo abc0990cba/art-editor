@@ -232,6 +232,15 @@ export const en = {
   'arrangement.author.pick': 'Select an element to edit its parameters.',
   'arrangement.author.label': 'Label (optional)',
   'arrangement.author.stamp': 'Stamp',
+  'arrangement.author.drag': 'Drag to reorder',
+  'arrangement.author.opacity': 'Opacity',
+  'arrangement.author.rotation': 'Rotation',
+  'arrangement.author.scale': 'Scale',
+  'arrangement.author.shiftX': 'Shift X',
+  'arrangement.author.shiftY': 'Shift Y',
+  'arrangement.author.transform': 'Transform',
+  'arrangement.author.symmetry': 'Symmetry',
+  'arrangement.author.folds': 'Folds',
   'num.scrub':
     'Drag left/right to change; click to type an exact value; Shift for finer steps; ↑/↓ and wheel to step',
 

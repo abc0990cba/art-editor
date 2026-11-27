@@ -12,6 +12,15 @@ import {
   trackCellFills,
   trackSquares,
 } from './grids.ts'
+import {
+  arcGuides,
+  diamondGuides,
+  roseGuides,
+  spiralGuides,
+  starGuides,
+  triLatticeGuides,
+  waveGuides,
+} from './recipe-op-extra.ts'
 import type { RecipeOp, RecipeStampOp } from './recipe-ops.ts'
 
 const S = BOARD
@@ -205,21 +214,44 @@ function buildArrayRadial(
   return out
 }
 
+type OpBuilder = (layer: RecipeOp, p: GridParams) => Primitive[]
+
+const OP_BUILDERS: Record<RecipeOp['op'], OpBuilder> = {
+  orthoTracks: (layer, p) => buildOrtho(layer as Extract<RecipeOp, { op: 'orthoTracks' }>, p),
+  squares: (layer, p) =>
+    squares((layer as Extract<RecipeOp, { op: 'squares' }>).step ?? num(p, 'step', 15)),
+  cellFills: (layer, p) => cellFillGuides(layer as Extract<RecipeOp, { op: 'cellFills' }>, p),
+  parallels: (layer, p) => {
+    const L = layer as Extract<RecipeOp, { op: 'parallels' }>
+    return parallels(L.angle, Math.max(2, L.step ?? num(p, 'step', 15)))
+  },
+  spokes: (layer, p) => buildSpokes(layer as Extract<RecipeOp, { op: 'spokes' }>, p),
+  rings: (layer, p) => buildRings(layer as Extract<RecipeOp, { op: 'rings' }>, p),
+  seg: (layer) => {
+    const L = layer as Extract<RecipeOp, { op: 'seg' }>
+    return [seg(L.x1, L.y1, L.x2, L.y2)]
+  },
+  circle: (layer) => {
+    const L = layer as Extract<RecipeOp, { op: 'circle' }>
+    return [circle(L.cx, L.cy, Math.max(0.5, L.r))]
+  },
+  poly: (layer) => polyGuides((layer as Extract<RecipeOp, { op: 'poly' }>).points),
+  hexLattice: (layer, p) =>
+    hexLatticeGuides((layer as Extract<RecipeOp, { op: 'hexLattice' }>).step ?? num(p, 'step', 20)),
+  arrayRect: (layer, p) => buildArrayRect(layer as Extract<RecipeOp, { op: 'arrayRect' }>, p),
+  arrayRadial: (layer, p) => buildArrayRadial(layer as Extract<RecipeOp, { op: 'arrayRadial' }>, p),
+  wave: (layer) => waveGuides(layer as Extract<RecipeOp, { op: 'wave' }>),
+  spiral: (layer) => spiralGuides(layer as Extract<RecipeOp, { op: 'spiral' }>),
+  rose: (layer) => roseGuides(layer as Extract<RecipeOp, { op: 'rose' }>),
+  star: (layer) => starGuides(layer as Extract<RecipeOp, { op: 'star' }>),
+  arcs: (layer) => arcGuides(layer as Extract<RecipeOp, { op: 'arcs' }>),
+  diamond: (layer, p) =>
+    diamondGuides((layer as Extract<RecipeOp, { op: 'diamond' }>).step ?? num(p, 'step', 20)),
+  triLattice: (layer, p) =>
+    triLatticeGuides((layer as Extract<RecipeOp, { op: 'triLattice' }>).step ?? num(p, 'step', 22)),
+}
+
 /** Compile one recipe layer against resolved shared params. */
 export function buildOpPrimitives(layer: RecipeOp, p: GridParams): Primitive[] {
-  if (layer.op === 'orthoTracks') return buildOrtho(layer, p)
-  if (layer.op === 'squares') return squares(layer.step ?? num(p, 'step', 15))
-  if (layer.op === 'cellFills') return cellFillGuides(layer, p)
-  if (layer.op === 'parallels') {
-    return parallels(layer.angle, Math.max(2, layer.step ?? num(p, 'step', 15)))
-  }
-  if (layer.op === 'spokes') return buildSpokes(layer, p)
-  if (layer.op === 'rings') return buildRings(layer, p)
-  if (layer.op === 'seg') return [seg(layer.x1, layer.y1, layer.x2, layer.y2)]
-  if (layer.op === 'circle') return [circle(layer.cx, layer.cy, Math.max(0.5, layer.r))]
-  if (layer.op === 'poly') return polyGuides(layer.points)
-  if (layer.op === 'hexLattice') return hexLatticeGuides(layer.step ?? num(p, 'step', 20))
-  if (layer.op === 'arrayRect') return buildArrayRect(layer, p)
-  if (layer.op === 'arrayRadial') return buildArrayRadial(layer, p)
-  return []
+  return OP_BUILDERS[layer.op](layer, p)
 }

@@ -1,7 +1,9 @@
 /** Field groups for Grid Author inspector. */
 import type { RecipeOp } from '../../engine/arrangement/index.ts'
 import { TextField } from '../../shared/ui/index.tsx'
+import { CurveFields } from './grid-author-curve-fields.component.tsx'
 import { AuthorNum } from './grid-author-num.component.tsx'
+import { OrnamentFields } from './grid-author-ornament-fields.component.tsx'
 import { StampFields } from './grid-author-stamp-fields.component.tsx'
 
 function LatticeFields({ op, onChange }: { op: RecipeOp; onChange: (next: RecipeOp) => void }) {
@@ -75,7 +77,12 @@ function LatticeFields({ op, onChange }: { op: RecipeOp; onChange: (next: Recipe
       </>
     )
   }
-  if (op.op === 'squares' || op.op === 'hexLattice') {
+  if (
+    op.op === 'squares' ||
+    op.op === 'hexLattice' ||
+    op.op === 'diamond' ||
+    op.op === 'triLattice'
+  ) {
     return (
       <AuthorNum
         label="step"
@@ -354,6 +361,8 @@ export function OpFields({ op, onChange }: { op: RecipeOp; onChange: (next: Reci
       <LatticeFields op={op} onChange={onChange} />
       <ShapeFields op={op} onChange={onChange} />
       <ArrayFields op={op} onChange={onChange} />
+      <CurveFields op={op} onChange={onChange} />
+      <OrnamentFields op={op} onChange={onChange} />
     </>
   )
 }

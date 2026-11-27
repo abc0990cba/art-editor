@@ -54,6 +54,13 @@ describe('construction grid recipes', () => {
       defaultRecipeOp('arrayRect'),
       defaultRecipeOp('arrayRadial'),
       defaultRecipeOp('parallels'),
+      defaultRecipeOp('wave'),
+      defaultRecipeOp('spiral'),
+      defaultRecipeOp('rose'),
+      defaultRecipeOp('star'),
+      defaultRecipeOp('arcs'),
+      defaultRecipeOp('diamond'),
+      defaultRecipeOp('triLattice'),
     ]
     for (const layer of layers) {
       const round = parseRecipeOp(JSON.parse(JSON.stringify(layer)) as unknown)
@@ -68,6 +75,44 @@ describe('construction grid recipes', () => {
     expect(buildArrangement(prims).defect).toBe(0)
     const parsed = parseGridRecipe(JSON.parse(JSON.stringify(recipe)) as unknown)
     expect(parsed?.layers).toEqual(layers)
+  })
+
+  it('applies per-op opacity skip, rotation scale shift and radial symmetry', () => {
+    const base = defaultRecipeOp('seg')
+    const hidden = { ...base, opacity: 0 }
+    const mirrored = {
+      ...defaultRecipeOp('circle'),
+      sym: 'quad' as const,
+      scale: 0.8,
+      shiftX: 10,
+      shiftY: -5,
+    }
+    const radial = {
+      ...defaultRecipeOp('seg'),
+      x1: 120,
+      y1: 40,
+      x2: 120,
+      y2: 80,
+      sym: 'radial' as const,
+      folds: 6,
+    }
+    const recipe = {
+      ...blankGridRecipe('Xform'),
+      layers: [hidden, mirrored, radial],
+    }
+    const prims = buildRecipePrimitives(recipe, recipeDefaults(recipe))
+    // hidden seg omitted; circle×4 + radial×6 segs
+    expect(prims.length).toBeGreaterThanOrEqual(4 + 6)
+    expect(buildArrangement(prims).defect).toBe(0)
+    const onlyShift = buildRecipePrimitives(
+      {
+        ...blankGridRecipe('Shift'),
+        layers: [{ ...defaultRecipeOp('circle'), shiftX: 15, shiftY: -8, sym: 'none' }],
+      },
+      {},
+    )
+    expect(onlyShift).toHaveLength(1)
+    expect(onlyShift[0]).toMatchObject({ kind: 'circle', cx: 135, cy: 112 })
   })
 
   it('author blank → add/edit/delete → save → reload keeps guides', () => {
