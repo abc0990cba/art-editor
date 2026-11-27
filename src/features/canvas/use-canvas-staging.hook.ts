@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
-import { arrangementHitPieces } from '../../engine/arrangement/index.ts'
+import { arrangementStampPieceIds } from '../../engine/arrangement/index.ts'
 import {
   bufferWidth,
   isArrangementDoc,
@@ -313,11 +313,17 @@ export function useCanvasStaging({
    */
   const stampBrush = useCallback(
     (idx: number, erase: boolean, dragState: DragState, pDoc: DocPoint | null, free: boolean) => {
-      // CreateX-style: fill every basis piece under the visible-grid cell at the pointer
+      // Construction grids: paint the face under the pointer and every symmetry copy on the board
       if (arrangement && arrangementSpec && pDoc) {
-        const hit = arrangementHitPieces(arrangementSpec, pDoc.x, pDoc.y)
-        if (!hit) return 0
-        return stampCells(hit.pieces, erase, dragState, pDoc)
+        const pieces = arrangementStampPieceIds(
+          arrangementSpec,
+          pDoc.x,
+          pDoc.y,
+          symmetry,
+          radialOpts,
+        )
+        if (pieces.length === 0) return 0
+        return stampCells(pieces, erase, dragState, pDoc)
       }
       if (idx < 0 || idx >= cellCount) return 0
       const idxs: number[] = []

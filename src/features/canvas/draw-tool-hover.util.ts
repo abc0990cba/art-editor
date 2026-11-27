@@ -24,7 +24,7 @@ export interface ToolHoverDraw {
   isSquare: boolean
   /** When set, hover paints modular inner module or outer frame under the pointer. */
   modularGrid: ModularGrid | null
-  /** CreateX-style: SVG path of the hovered arrangement face (visible grid cell). */
+  /** Construction grids: SVG path of the hovered face (already includes symmetry copies). */
   arrangementFacePath: string | null
   grid: Grid
   bw: number
@@ -55,9 +55,13 @@ function addModularPaint(into: Path2D, grid: ModularGrid, idx: number): void {
 /** Footprint of the single-cell tools: fill (or its selection re-fill region) and connector. */
 function singleCellFoot(d: ToolHoverDraw, foot: Path2D, ghosts: Path2D): boolean {
   let hasGhosts = false
+  // construction-grid hover path already unions the symmetry orbit — paint once, no lattice expand
+  if (d.arrangementFacePath) {
+    foot.addPath(new Path2D(d.arrangementFacePath))
+    return false
+  }
   const cellRects = (idx: number, into: Path2D) => {
-    if (d.arrangementFacePath) into.addPath(new Path2D(d.arrangementFacePath))
-    else if (d.modularGrid) addModularPaint(into, d.modularGrid, idx)
+    if (d.modularGrid) addModularPaint(into, d.modularGrid, idx)
     else if (d.isSquare) {
       const gx = idx % d.bw
       const gy = Math.floor(idx / d.bw)

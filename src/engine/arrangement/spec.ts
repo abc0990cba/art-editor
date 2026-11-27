@@ -2,6 +2,8 @@ import { BOARD } from './geometry.ts'
 import type { GridParams } from './grid-params.ts'
 import { defaultsForGrid, GRIDS, paramsForGrid } from './grids.ts'
 import { arrangementFor, makeLayer, type ArrangementLayer } from './overlay.ts'
+import { upsertRecipes } from './recipe-registry.util.ts'
+import { parseGridRecipe, type GridRecipe } from './recipe.ts'
 
 /** A named bookmark of a library grid + params (user construction variant). */
 export interface UserArrangementGrid {
@@ -21,6 +23,11 @@ export interface ArrangementSpec {
   basis: ArrangementLayer[]
   /** User-saved construction variants (appear in the library picker). */
   userGrids?: UserArrangementGrid[]
+  /**
+   * Recipe snapshots for custom grids used by this doc — travel with the project so a shared file
+   * still rebuilds faces without the author's IndexedDB library.
+   */
+  recipes?: GridRecipe[]
 }
 
 export const DEFAULT_ARRANGEMENT_GRID = 'circles-in-squares'
@@ -59,15 +66,19 @@ function parseParams(raw: unknown): GridParams {
   return out
 }
 
+function knownGridId(id: string): boolean {
+  return GRIDS.some((g) => g.id === id) || id.startsWith('recipe:')
+}
+
 function parseLayer(raw: unknown, fallbackId: string): ArrangementLayer | null {
   if (typeof raw === 'string') {
-    if (!GRIDS.some((g) => g.id === raw)) return null
+    if (!knownGridId(raw)) return null
     return makeLayer(raw, defaultsForGrid(raw))
   }
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
   const id = typeof o['id'] === 'string' ? o['id'] : fallbackId
-  if (!GRIDS.some((g) => g.id === id)) return null
+  if (!knownGridId(id)) return null
   return makeLayer(id, paramsForGrid(id, parseParams(o['params'])))
 }
 
@@ -80,7 +91,7 @@ function parseUserGrids(raw: unknown): UserArrangementGrid[] | undefined {
     const id = typeof o['id'] === 'string' ? o['id'] : ''
     const name = typeof o['name'] === 'string' ? o['name'] : ''
     const baseId = typeof o['baseId'] === 'string' ? o['baseId'] : ''
-    if (!id || !name || !GRIDS.some((g) => g.id === baseId)) continue
+    if (!id || !name || !knownGridId(baseId)) continue
     out.push({
       id,
       name,
@@ -94,9 +105,14 @@ function parseUserGrids(raw: unknown): UserArrangementGrid[] | undefined {
 export function parseArrangementSpec(raw: unknown): ArrangementSpec | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const o = raw as Record<string, unknown>
+  const recipesRaw = o['recipes']
+  const recipes = Array.isArray(recipesRaw)
+    ? recipesRaw.map(parseGridRecipe).filter((r): r is GridRecipe => r != null)
+    : undefined
+  // register embedded recipes before id/params/basis resolve against custom ids
+  if (recipes && recipes.length > 0) upsertRecipes(recipes)
   const gridId = typeof o['gridId'] === 'string' ? o['gridId'] : DEFAULT_ARRANGEMENT_GRID
-  const known = new Set(GRIDS.map((g) => g.id))
-  const safeGrid = known.has(gridId) ? gridId : DEFAULT_ARRANGEMENT_GRID
+  const safeGrid = knownGridId(gridId) ? gridId : DEFAULT_ARRANGEMENT_GRID
   const params = paramsForGrid(safeGrid, parseParams(o['params']))
   const basisRaw = o['basis']
   const basis: ArrangementLayer[] = []
@@ -113,5 +129,6 @@ export function parseArrangementSpec(raw: unknown): ArrangementSpec | undefined 
     params,
     basis,
     ...(userGrids ? { userGrids } : {}),
+    ...(recipes && recipes.length > 0 ? { recipes } : {}),
   }
 }

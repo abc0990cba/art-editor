@@ -4,6 +4,9 @@ import {
   arrangementBufferDims,
   arrangementBuildGeometry,
   arrangementHitPieces,
+  arrangementStampPieceIds,
+  arrangementSymmetryPieces,
+  BOARD,
   buildArrangement,
   buildGrid,
   clearArrangementCache,
@@ -179,5 +182,39 @@ describe('arrangement', () => {
     for (const g of ['square', 'circles-in-squares', 'rounded', 'dial', 'flower'] as const) {
       expect(gridById(g).params?.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('arrangement symmetry', () => {
+  it('mirrors stamp pieces across the construction board under mirrorX', () => {
+    clearArrangementCache()
+    const spec = defaultArrangementSpec('square')
+    const x = 30
+    const y = 40
+    const none = arrangementStampPieceIds(spec, x, y, { mode: 'none', n: 6, cell: 16 })
+    expect(none.length).toBeGreaterThan(0)
+    const mirrored = arrangementSymmetryPieces(spec, x, y, { mode: 'mirrorX', n: 6, cell: 16 })
+    expect(mirrored.length).toBeGreaterThan(none.length)
+    const hit = arrangementHitPieces(spec, BOARD - 1 - Math.round(x) + 0.5, y)
+    expect(hit).not.toBeNull()
+    for (const id of hit!.pieces) expect(mirrored).toContain(id)
+  })
+
+  it('fans radial copies around the board from a seed in the filled wedge', () => {
+    clearArrangementCache()
+    const spec = defaultArrangementSpec('square')
+    // on the +x axis from board center — always inside phase-0 wedges
+    const x = BOARD / 2 + 40
+    const y = BOARD / 2
+    const none = arrangementStampPieceIds(spec, x, y, { mode: 'none', n: 8, cell: 16 })
+    const radial = arrangementSymmetryPieces(
+      spec,
+      x,
+      y,
+      { mode: 'radial', n: 8, cell: 16 },
+      { fill: 100, phase: 0, twist: 0 },
+    )
+    expect(none.length).toBeGreaterThan(0)
+    expect(radial.length).toBeGreaterThan(none.length)
   })
 })

@@ -415,7 +415,7 @@ export function SettingsPanel({
           <TextureSection target={target} />
         )}
 
-        {!isModularDoc(doc) && !isArrangementDoc(doc) && <SymmetrySection />}
+        {!isModularDoc(doc) && <SymmetrySection />}
 
         <ModularSection />
         <ArrangementSection />

@@ -5,6 +5,7 @@ import {
   arrangementMapToCells,
   cellsToArrangementMap,
   defaultsForGrid,
+  getRecipe,
   makeLayer,
   paramsEqual,
   paramsForGrid,
@@ -12,10 +13,22 @@ import {
   remeshCells,
   type ArrangementSpec,
   type GridParams,
+  type GridRecipe,
   type UserArrangementGrid,
 } from '../engine/arrangement/index.ts'
 import { isArrangementDoc, type Doc } from '../engine/core/doc.ts'
 import { syncDoc } from '../engine/core/scene.ts'
+
+/** Ensure the recipe for `gridId` is snapshotted on the doc when it is a custom grid. */
+function withRecipeSnapshot(prev: ArrangementSpec, gridId: string): GridRecipe[] | undefined {
+  const recipe = getRecipe(gridId)
+  const existing = prev.recipes ?? []
+  if (!recipe) {
+    return existing.length > 0 ? existing : undefined
+  }
+  if (existing.some((r) => r.id === recipe.id)) return existing
+  return [...existing, recipe]
+}
 
 /** Switch arrangement grid: carry ink across basis via Gridmark rebase. */
 export function docWithArrangementGrid(
@@ -28,11 +41,13 @@ export function docWithArrangementGrid(
   if (doc.arrangement.gridId === gridId && rawParams === undefined) return null
   const layer = makeLayer(gridId, params)
   const remapped = rebase(cellsToArrangementMap(doc.cells), doc.arrangement.basis, layer)
+  const recipes = withRecipeSnapshot(doc.arrangement, gridId)
   const arrangement: ArrangementSpec = {
     ...doc.arrangement,
     gridId,
     params,
     basis: remapped.basis,
+    ...(recipes ? { recipes } : { recipes: undefined }),
   }
   const dims = arrangementBufferDims(arrangement)
   return syncDoc({

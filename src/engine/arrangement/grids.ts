@@ -778,8 +778,28 @@ export const GRIDS: GridDef[] = [
   },
 ]
 
+/** Runtime extras: recipe-compiled grids from packs, IndexedDB, or per-doc snapshots. */
+const extraGrids = new Map<string, GridDef>()
+
+export function registerExtraGrid(def: GridDef): void {
+  extraGrids.set(def.id, def)
+}
+
+export function unregisterExtraGrid(id: string): void {
+  extraGrids.delete(id)
+}
+
+export function listExtraGrids(): GridDef[] {
+  return [...extraGrids.values()]
+}
+
+/** Builtin library plus registered custom/recipe grids. */
+export function listLibraryGrids(): GridDef[] {
+  return [...GRIDS, ...extraGrids.values()]
+}
+
 export function gridById(id: string): GridDef {
-  return GRIDS.find((g) => g.id === id) ?? GRIDS[0]!
+  return extraGrids.get(id) ?? GRIDS.find((g) => g.id === id) ?? GRIDS[0]!
 }
 
 /** Brightness channels exposed for a library grid (falls back to line-only). */

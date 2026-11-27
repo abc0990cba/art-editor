@@ -2,13 +2,15 @@
  * Arrangement (CreateX-style) mode: guides of segments/circles cut the board into faces; painting
  * fills those faces. Geometry is adapted from Gridmark (MIT).
  */
-export { buildArrangement } from './geometry.ts'
+export { BOARD, buildArrangement } from './geometry.ts'
 export {
   GRIDS,
   buildGrid,
   defaultsForGrid,
   gridById,
   guideTonesForGrid,
+  listExtraGrids,
+  listLibraryGrids,
   paramsForGrid,
   type GuideToneChannel,
 } from './grids.ts'
@@ -26,12 +28,27 @@ export {
 export {
   arrangementGuidePrimitives,
   arrangementHitPieces,
-  arrangementHoverPath,
   arrangementMapToCells,
   cellsToArrangementMap,
 } from './paint.ts'
+export {
+  arrangementStampPieceIds,
+  arrangementSymmetryHoverPath,
+  arrangementSymmetryPieces,
+} from './symmetry.util.ts'
 export {
   arrangementBuildGeometry,
   arrangementOverlayPath,
   arrangementOverlayPaths,
 } from './render.ts'
+export {
+  cloneRecipeTemplate,
+  isRecipeGridId,
+  parseGridRecipePack,
+  recipeDefaults,
+  recipeTemplates,
+  serializeRecipePack,
+  type GridRecipe,
+} from './recipe.ts'
+export { getRecipe, removeRecipe, upsertRecipe, upsertRecipes } from './recipe-registry.util.ts'
+export { STARTER_PACK } from './packs/starter.pack.ts'

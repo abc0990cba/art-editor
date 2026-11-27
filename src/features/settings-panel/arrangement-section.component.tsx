@@ -21,6 +21,7 @@ import {
   useStore,
   type ArrangementThumbCols,
 } from '../../state/editor.store.ts'
+import { ArrangementRecipeLib } from './arrangement-recipe-lib.component.tsx'
 
 const THUMB_COLS: readonly ArrangementThumbCols[] = [1, 2, 3]
 const THUMB_GRID: Record<ArrangementThumbCols, string> = {
@@ -223,6 +224,12 @@ export function ArrangementSection() {
           </div>
         </div>
       )}
+
+      <ArrangementRecipeLib
+        currentId={current}
+        onSelect={(id) => setArrangementGrid(id)}
+        thumb={(id) => thumbPath(id)}
+      />
 
       <p className="text-body text-[10px] font-medium">{def.name}</p>
       {def.params && def.params.length > 0 && (

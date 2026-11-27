@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
-import { arrangementHitPieces, arrangementHoverPath } from '../../engine/arrangement/index.ts'
+import { arrangementHitPieces } from '../../engine/arrangement/index.ts'
 import { STAGE_THEMES, docExtent, type Doc } from '../../engine/core/doc.ts'
 import { nodeProtected, type SceneLayer } from '../../engine/core/scene.ts'
 import { scrollbarMetrics } from '../../engine/core/scrollbars.ts'
@@ -34,6 +34,8 @@ import {
   drawSelectionBadge,
   drawTransformBox,
 } from './selection-transform.util.ts'
+import { arrangementGuideFrame, arrangementHoverFacePath } from './stage-arrangement.util.ts'
+import { applyFillClick } from './stage-fill-click.util.ts'
 import {
   beginSelectDrag,
   commitPendingLink,
@@ -554,14 +556,20 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
           fillSelection()
           break
         }
-        const seeds = fillSeeds(idx)
-        if (seeds) {
-          // sector/ring scope paints the seed set directly: a flood fill from every
-          // seed would leak through unpainted neighbors onto the whole canvas
-          paintFillRegion(seeds, color)
-        } else {
-          fillAt(expand(idx), color)
-        }
+        applyFillClick({
+          idx,
+          x: p.x,
+          y: p.y,
+          color,
+          arrangement,
+          arrangementSpec,
+          symmetry,
+          radialOpts,
+          fillSeeds,
+          expand,
+          paintFillRegion,
+          fillAt,
+        })
         break
       }
       case 'picker': {
@@ -843,7 +851,8 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
     ctx.scale(view.zoom, view.zoom)
 
     if (symmetry.showGuides && symmetry.mode !== 'none') {
-      drawGuides({ ctx, view, theme: stage, W, H, sub: doc.sub, grid }, symmetry)
+      const guide = arrangementGuideFrame(arrangement, grid, W, H, doc.sub)
+      drawGuides({ ctx, view, theme: stage, ...guide }, symmetry)
     }
 
     if (reducedMotionRef.current === null) {
@@ -1003,8 +1012,9 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
         brushSnap,
         isSquare,
         modularGrid,
-        arrangementFacePath:
-          arrangement && arrangementSpec ? arrangementHoverPath(arrangementSpec, hover.idx) : null,
+        arrangementFacePath: arrangement
+          ? arrangementHoverFacePath(arrangementSpec, hover.idx, symmetry, radialOpts)
+          : null,
         grid,
         bw,
         bh,

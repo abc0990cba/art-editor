@@ -81,6 +81,7 @@ At OpenSpec archive time the `openspec-archive-change` flow adds one step: promo
 | [0010](decisions/0010-overlap-hides-not-destroys.md) | Overlap hides ink, does not destroy it | accepted |
 | [0011](decisions/0011-modular-doc-kind.md) | Modular track/slot docs as a separate `docKind` | accepted |
 | [0012](decisions/0012-arrangement-face-paint.md) | Arrangement face paint (CreateX-style planar guides) | accepted |
+| [0013](decisions/0013-construction-grid-recipes.md) | Declarative construction-grid recipes + shared packs | accepted |
 
 ## Module docs
 

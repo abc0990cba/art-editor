@@ -1,0 +1,145 @@
+/**
+ * Bundled construction-grid pack shipped to every user. Add community recipes here (or load more
+ * JSON packs later) so interesting topologies are not limited to one browser's IndexedDB.
+ */
+import type { GridRecipePack } from '../recipe.ts'
+import { RECIPE_ID_PREFIX } from '../recipe.ts'
+
+export const STARTER_PACK: GridRecipePack = {
+  version: 1,
+  name: 'Starter construction grids',
+  grids: [
+    {
+      version: 1,
+      id: `${RECIPE_ID_PREFIX}pack-wide-corridor-fills`,
+      name: 'Wide corridors + fills',
+      family: 'round',
+      hint: 'Strong wide/gutter contrast with inner squares and corner circles.',
+      params: [
+        {
+          id: 'alt',
+          labelKey: 'arrangement.param.alt',
+          min: 0,
+          max: 1,
+          step: 1,
+          default: 1,
+        },
+        {
+          id: 'step',
+          labelKey: 'arrangement.param.step',
+          min: 5,
+          max: 80,
+          step: 1,
+          default: 20,
+        },
+        {
+          id: 'wide',
+          labelKey: 'arrangement.param.wide',
+          min: 4,
+          max: 80,
+          step: 1,
+          default: 36,
+        },
+        {
+          id: 'gutter',
+          labelKey: 'arrangement.param.gutter',
+          min: 2,
+          max: 60,
+          step: 1,
+          default: 8,
+        },
+        {
+          id: 'inner',
+          labelKey: 'arrangement.param.inner',
+          min: 0,
+          max: 1,
+          step: 0.01,
+          default: 0.72,
+        },
+        {
+          id: 'innerNarrow',
+          labelKey: 'arrangement.param.innerNarrow',
+          min: 0,
+          max: 1,
+          step: 0.01,
+          default: 0.55,
+        },
+        {
+          id: 'round',
+          labelKey: 'arrangement.param.round',
+          min: 0,
+          max: 80,
+          step: 0.5,
+          default: 4,
+        },
+        {
+          id: 'roundNarrow',
+          labelKey: 'arrangement.param.roundNarrow',
+          min: 0,
+          max: 80,
+          step: 0.5,
+          default: 0,
+        },
+        {
+          id: 'cornerStyle',
+          labelKey: 'arrangement.param.cornerStyle',
+          min: 0,
+          max: 1,
+          step: 1,
+          default: 0,
+        },
+        {
+          id: 'corner',
+          labelKey: 'arrangement.param.corner',
+          min: 0,
+          max: 80,
+          step: 0.5,
+          default: 10,
+        },
+        {
+          id: 'cornerNarrow',
+          labelKey: 'arrangement.param.cornerNarrow',
+          min: 0,
+          max: 80,
+          step: 0.5,
+          default: 2,
+        },
+      ],
+      layers: [{ op: 'orthoTracks' }, { op: 'cellFills' }],
+    },
+    {
+      version: 1,
+      id: `${RECIPE_ID_PREFIX}pack-octant-dial`,
+      name: 'Octant dial',
+      family: 'radial',
+      hint: 'Eight spokes with tight rings — radial marks and badges.',
+      params: [
+        {
+          id: 'spokes',
+          labelKey: 'arrangement.param.spokes',
+          min: 2,
+          max: 36,
+          step: 1,
+          default: 8,
+        },
+        {
+          id: 'ringStep',
+          labelKey: 'arrangement.param.ringStep',
+          min: 4,
+          max: 80,
+          step: 1,
+          default: 18,
+        },
+        {
+          id: 'count',
+          labelKey: 'arrangement.param.count',
+          min: 1,
+          max: 24,
+          step: 1,
+          default: 6,
+        },
+      ],
+      layers: [{ op: 'spokes' }, { op: 'rings' }],
+    },
+  ],
+}

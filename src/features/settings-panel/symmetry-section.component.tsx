@@ -1,3 +1,4 @@
+import { isArrangementDoc } from '../../engine/core/doc.ts'
 import { MAX_CELL, MIN_CELL, TILING_MODES, WALLPAPER_MODES } from '../../engine/effects/symmetry.ts'
 import { isPlainSquare } from '../../engine/grids/index.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
@@ -10,7 +11,8 @@ export function SymmetrySection() {
   const { t } = useI18n()
   const symmetry = useStore((s) => s.symmetry)
   const patchSymmetry = useStore((s) => s.patchSymmetry)
-  const isSquare = useStore((s) => isPlainSquare(s.doc))
+  // construction boards are a fixed 240² square — wallpaper/tiling modes apply in board space
+  const isSquare = useStore((s) => isPlainSquare(s.doc) || isArrangementDoc(s.doc))
   const isRadial = symmetry.mode === 'radial' || symmetry.mode === 'kaleido'
   const repeatActive = ['brick', 'halfdrop', ...WALLPAPER_MODES].includes(symmetry.mode)
 

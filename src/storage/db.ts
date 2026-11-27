@@ -1,7 +1,7 @@
-/** Shared opener for the glyph-editor database: one connection, all object stores, schema v7. */
+/** Shared opener for the glyph-editor database: one connection, all object stores, schema v8. */
 
 const DB_NAME = 'glyph-editor'
-const DB_VERSION = 7
+const DB_VERSION = 8
 
 let memoryOnly = false
 let dbPromise: Promise<IDBDatabase | null> | null = null
@@ -44,6 +44,11 @@ export function openDb(): Promise<IDBDatabase | null> {
         if (!db.objectStoreNames.contains('vectorPresets')) {
           const presets = db.createObjectStore('vectorPresets', { keyPath: 'id' })
           presets.createIndex('by_updated', 'updatedAt')
+        }
+        // v8: user construction-grid recipes (declarative packs, shared across projects)
+        if (!db.objectStoreNames.contains('constructionGrids')) {
+          const grids = db.createObjectStore('constructionGrids', { keyPath: 'id' })
+          grids.createIndex('by_updated', 'updatedAt')
         }
         // v7: project entries became typed (`kind: 'pixel' | 'vector'`). Legacy flat records are
         // pixel documents; the single legacy vector autosave slot is promoted into a library entry.
