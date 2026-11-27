@@ -454,7 +454,8 @@
       "src/engine/core/scene.ts"
     ],
     "rules": {
-      
+      // arrangement active-layer composite filter (2026-11)
+      "eslint/complexity": ["error", { "max": 24 }],
       "eslint/max-depth": [
         "error",
         {
@@ -945,8 +946,8 @@
       "eslint/max-lines": [
         "error",
         {
-          // 400→401: arrangement grid/params/user-grid actions (helpers in arrangement-doc.util)
-          "max": 401,
+          // 401→430: arrangement scene-layer activate/add/delete wiring (2026-11)
+          "max": 430,
           "skipComments": true,
           "skipBlankLines": true
         }
@@ -954,8 +955,8 @@
       "eslint/max-lines-per-function": [
         "error",
         {
-          // 150→179: +setArrangementBoardSize (2026-11)
-          "max": 179,
+          // 179→230: setActiveLayer/addLayer arrangement bindings (2026-11)
+          "max": 230,
           "skipComments": true,
           "skipBlankLines": true
         }
@@ -1033,7 +1034,8 @@
       "eslint/max-lines": [
         "error",
         {
-          "max": 414,
+          // 414→440: scene layer arrangement binding parse (2026-11)
+          "max": 440,
           "skipComments": true,
           "skipBlankLines": true
         }

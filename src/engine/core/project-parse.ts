@@ -1,4 +1,9 @@
-import { arrangementBufferDims, parseArrangementSpec } from '../arrangement/index.ts'
+import {
+  arrangementBufferDims,
+  makeLayer,
+  paramsForGrid,
+  parseArrangementSpec,
+} from '../arrangement/index.ts'
 import { isCellShapeId, normalizeShapeParams } from '../cell-shapes/index.ts'
 import { GRID_TYPES, makeGrid } from '../grids'
 import { validateGraph } from '../nodes'
@@ -6,9 +11,29 @@ import type { Doc, ElementStyle, Link, PixelStyle, SubDetail } from './doc'
 import { defaultDoc, MAX_SIZE, METABALL_FALLOFFS, METABALL_UNITS, MIN_SIZE } from './doc'
 import { normalizeField } from './field.ts'
 import { normalizeInlay } from './inlay.ts'
-import type { SceneGroup, SceneItem, SceneLayer, SceneObj } from './scene'
+import type { SceneGroup, SceneItem, SceneLayer, SceneLayerArrangement, SceneObj } from './scene'
 import { decodeObjCells, sceneFromLegacy, syncDoc } from './scene'
 import { normalizeStroke } from './stroke.ts'
+
+function parseLayerArrangement(raw: unknown): SceneLayerArrangement | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const o = raw as Record<string, unknown>
+  const gridId = typeof o['gridId'] === 'string' ? o['gridId'] : ''
+  if (!gridId) return undefined
+  const params = paramsForGrid(gridId, (o['params'] as Record<string, number>) ?? {})
+  const basisRaw = o['basis']
+  const basis: SceneLayerArrangement['basis'] = []
+  if (Array.isArray(basisRaw)) {
+    for (const entry of basisRaw) {
+      if (!entry || typeof entry !== 'object') continue
+      const e = entry as Record<string, unknown>
+      const id = typeof e['id'] === 'string' ? e['id'] : gridId
+      basis.push(makeLayer(id, (e['params'] as Record<string, number>) ?? params))
+    }
+  }
+  if (basis.length === 0) basis.push(makeLayer(gridId, params))
+  return { gridId, params, basis }
+}
 
 /** Inverse of encodeCellObj; returns null for an empty/blank encoding. */
 export function decodeCellObj(rle: unknown, length: number): Uint32Array | null {
@@ -310,6 +335,7 @@ function parseScene(
         if (item) children.push(item)
       }
     }
+    const layerArr = parseLayerArrangement(d['arrangement'])
     layers.push({
       kind: 'layer',
       id,
@@ -317,6 +343,7 @@ function parseScene(
       visible: d['visible'] !== false,
       locked: d['locked'] === true,
       children,
+      ...(layerArr ? { arrangement: layerArr } : {}),
     })
   }
   if (layers.length === 0) return null

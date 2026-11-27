@@ -1,8 +1,10 @@
-/** Pure document transforms for arrangement: grid switch = layer switch (one layer per grid type). */
+/**
+ * Arrangement document transforms: each construction-grid switch creates a new scene layer bound to
+ * that grid type. Layer panel selection activates the bound grid. Ink lives in scene objects.
+ */
 
 import {
   arrangementBufferDims,
-  arrangementMapToCells,
   boardSizeOf,
   cellsToArrangementMap,
   clampBoardSize,
@@ -13,7 +15,6 @@ import {
   paramsEqual,
   paramsForGrid,
   remeshCells,
-  type ArrangementGridLayer,
   type ArrangementSpec,
   type GridParams,
   type GridRecipe,
@@ -21,16 +22,18 @@ import {
 } from '../engine/arrangement/index.ts'
 import { elementFromDoc } from '../engine/core/doc-style.ts'
 import { isArrangementDoc, type Doc } from '../engine/core/doc.ts'
-import { appendToLayer } from '../engine/core/scene-resize.ts'
-import { newObj, syncDoc } from '../engine/core/scene.ts'
+import {
+  newLayer,
+  newObj,
+  syncDoc,
+  type SceneLayer,
+  type SceneLayerArrangement,
+} from '../engine/core/scene.ts'
 
-/** Ensure the recipe for `gridId` is snapshotted on the doc when it is a custom grid. */
 function withRecipeSnapshot(prev: ArrangementSpec, gridId: string): GridRecipe[] | undefined {
   const recipe = getRecipe(gridId)
   const existing = prev.recipes ?? []
-  if (!recipe) {
-    return existing.length > 0 ? existing : undefined
-  }
+  if (!recipe) return existing.length > 0 ? existing : undefined
   if (existing.some((r) => r.id === recipe.id)) return existing
   return [...existing, recipe]
 }
@@ -39,93 +42,84 @@ function cloneBasis(basis: ArrangementSpec['basis']): ArrangementSpec['basis'] {
   return basis.map((l) => ({ id: l.id, params: { ...l.params } }))
 }
 
-function upsertGridLayer(
-  layers: readonly ArrangementGridLayer[],
-  layer: ArrangementGridLayer,
-): ArrangementGridLayer[] {
-  const i = layers.findIndex((l) => l.gridId === layer.gridId)
-  if (i < 0) return [...layers, layer]
-  const next = [...layers]
-  next[i] = layer
-  return next
-}
-
-/** Park the live buffer into the active grid's layer slot (create or replace). */
-function snapshotActiveLayer(doc: Doc, prev: ArrangementSpec): ArrangementGridLayer {
+function bindingOf(
+  gridId: string,
+  params: GridParams,
+  basis?: ArrangementSpec['basis'],
+): SceneLayerArrangement {
   return {
-    gridId: prev.gridId,
-    name: gridById(prev.gridId).name,
-    params: { ...prev.params },
-    basis: cloneBasis(prev.basis),
-    cells: cellsToArrangementMap(doc.cells),
+    gridId,
+    params: { ...params },
+    basis: basis ? cloneBasis(basis) : [makeLayer(gridId, params)],
   }
 }
 
-/**
- * Write the live arrangement buffer and keep the scene tree from leaking previous grid faces. Scene
- * objects store face indices of the _active_ basis — on a type switch those indices would otherwise
- * composite onto the new topology as ghost fills. Inactive types render from `gridLayers` only.
- */
-function applyArrangementBuffer(
+function sparseToMap(sparse: Record<number, string>): Map<number, number> {
+  const ink = new Map<number, number>()
+  for (const [k, raw] of Object.entries(sparse)) {
+    const id = Number(k)
+    const v = Number(raw)
+    if (Number.isFinite(id) && v > 0) ink.set(id, v)
+  }
+  return ink
+}
+
+function layerInkBuffer(layer: SceneLayer, paintCount: number): Uint16Array {
+  const buf = new Uint16Array(Math.max(1, paintCount))
+  for (const obj of layer.children) {
+    if (obj.kind !== 'obj') continue
+    for (const [i, v] of obj.cells) {
+      if (i >= 0 && i < buf.length && v > 0) buf[i] = v
+    }
+  }
+  return buf
+}
+
+function replaceLayerInk(
   doc: Doc,
-  arrangement: ArrangementSpec,
-  sparse: Record<number, string>,
-): Doc {
+  layer: SceneLayer,
+  ink: Map<number, number>,
+): {
+  layer: SceneLayer
+  doc: Doc
+} {
+  const cleared: SceneLayer = { ...layer, children: [] }
+  if (ink.size === 0) return { layer: cleared, doc }
+  const er = newObj(doc, elementFromDoc(doc))
+  er.obj.cells = ink
+  return {
+    doc: er.doc,
+    layer: { ...cleared, children: [er.obj] },
+  }
+}
+
+/** Activate a scene layer's construction-grid binding as the live buffer. */
+export function docWithActiveArrangementLayer(doc: Doc, layerId: number): Doc | null {
+  if (!isArrangementDoc(doc) || !doc.arrangement || !doc.layers) return null
+  const layer = doc.layers.find((l) => l.id === layerId)
+  if (!layer?.arrangement) return null
+  const prev = doc.arrangement
+  if (prev.activeSceneLayerId === layerId && prev.gridId === layer.arrangement.gridId) return null
+  const arrangement: ArrangementSpec = {
+    ...prev,
+    gridId: layer.arrangement.gridId,
+    params: layer.arrangement.params,
+    basis: cloneBasis(layer.arrangement.basis),
+    activeSceneLayerId: layerId,
+  }
   const dims = arrangementBufferDims(arrangement)
-  const cells = arrangementMapToCells(sparse, dims.paintCount)
-  const base: Doc = {
+  return syncDoc({
     ...doc,
     arrangement,
     cols: dims.cols,
     rows: dims.rows,
     sub: 1,
-    cells,
-    cellObj: null,
-    links: [],
-  }
-  if (!base.layers) return base
-
-  // wipe stroke objects so syncDoc cannot re-composite foreign face ids
-  let layers = base.layers.map((l) => ({ ...l, children: [] as typeof l.children }))
-  const ink = new Map<number, number>()
-  for (const [k, raw] of Object.entries(sparse)) {
-    const id = Number(k)
-    const v = Number(raw)
-    if (!Number.isFinite(id) || id < 0 || id >= dims.paintCount || !(v > 0)) continue
-    ink.set(id, v)
-  }
-  if (ink.size > 0) {
-    const target = layers[layers.length - 1]
-    if (target) {
-      const er = newObj(base, elementFromDoc(base))
-      er.obj.cells = ink
-      layers = appendToLayer(layers, target.id, er.obj)
-      return syncDoc({ ...er.doc, arrangement, cols: dims.cols, rows: dims.rows, sub: 1, layers })
-    }
-  }
-  return syncDoc({ ...base, layers })
-}
-
-function activateLayer(
-  doc: Doc,
-  prev: ArrangementSpec,
-  layer: ArrangementGridLayer,
-  recipes: GridRecipe[] | undefined,
-): Doc {
-  const arrangement: ArrangementSpec = {
-    ...prev,
-    gridId: layer.gridId,
-    params: layer.params,
-    basis: layer.basis,
-    gridLayers: upsertGridLayer(prev.gridLayers ?? [], layer),
-    ...(recipes ? { recipes } : {}),
-  }
-  return applyArrangementBuffer(doc, arrangement, layer.cells)
+  })
 }
 
 /**
- * Switch construction grid type = switch layer. Parks the current type's ink, restores an existing
- * layer for the target type or creates an empty one — never remeshes across types.
+ * Switch construction grid type = always create a new scene layer bound to that type (duplicates
+ * allowed). Never remeshes ink across layers.
  */
 export function docWithArrangementGrid(
   doc: Doc,
@@ -134,99 +128,116 @@ export function docWithArrangementGrid(
 ): Doc | null {
   if (!isArrangementDoc(doc) || !doc.arrangement) return null
   const prev = doc.arrangement
-  if (prev.gridId === gridId && rawParams === undefined) return null
+  // same type already active, no param override → no-op
+  if (prev.gridId === gridId && rawParams === undefined && prev.activeSceneLayerId != null) {
+    return null
+  }
 
   const recipes = withRecipeSnapshot(prev, gridId)
-  let layers = upsertGridLayer(prev.gridLayers ?? [], snapshotActiveLayer(doc, prev))
+  const params = paramsForGrid(gridId, rawParams ?? defaultsForGrid(gridId))
+  const basis = [makeLayer(gridId, params)]
+  const bind = bindingOf(gridId, params, basis)
+  const name = gridById(gridId).name
 
-  const existing = layers.find((l) => l.gridId === gridId)
-  if (existing && rawParams === undefined) {
-    // return to the parked layer for this type
-    return activateLayer(doc, { ...prev, gridLayers: layers }, existing, recipes)
+  let working: Doc = doc.layers ? doc : { ...doc, layers: [] }
+  if (!working.layers || working.layers.length === 0) {
+    const seed = newLayer(working, name, bind)
+    working = { ...seed.doc, layers: [seed.layer] }
   }
 
-  const size = boardSizeOf(prev)
-  const params = paramsForGrid(gridId, rawParams ?? existing?.params ?? defaultsForGrid(gridId))
-  const basis = [makeLayer(gridId, params)]
-  // brand-new type: empty ink only — never remesh / sample from another type
-  const cells =
-    existing && !paramsEqual(existing.params, params)
-      ? remeshCells(existing.cells, existing.basis, basis, size)
-      : (existing?.cells ?? {})
-  const layer: ArrangementGridLayer = {
+  const created = newLayer(working, name, bind)
+  const layers = [...(working.layers ?? []), created.layer]
+  const arrangement: ArrangementSpec = {
+    ...prev,
     gridId,
-    name: gridById(gridId).name,
     params,
     basis,
-    cells,
+    activeSceneLayerId: created.layer.id,
+    gridLayers: undefined,
+    ...(recipes ? { recipes } : {}),
   }
-  layers = upsertGridLayer(layers, layer)
-  return activateLayer(doc, { ...prev, gridLayers: layers }, layer, recipes)
+  const dims = arrangementBufferDims(arrangement)
+  return syncDoc({
+    ...created.doc,
+    arrangement,
+    layers,
+    cols: dims.cols,
+    rows: dims.rows,
+    sub: 1,
+  })
 }
 
-/** Patch visible-grid params; remesh only this type's live layer (other types untouched). */
+/** Patch visible-grid params; remesh only the active scene layer's ink. */
 export function docWithArrangementParams(doc: Doc, patch: GridParams): Doc | null {
-  if (!isArrangementDoc(doc) || !doc.arrangement) return null
+  if (!isArrangementDoc(doc) || !doc.arrangement || !doc.layers) return null
   const prev = doc.arrangement
   const size = boardSizeOf(prev)
   const nextParams = paramsForGrid(prev.gridId, { ...prev.params, ...patch })
   if (paramsEqual(prev.params, nextParams)) return null
   const oldLayer = makeLayer(prev.gridId, prev.params)
-  const newLayer = makeLayer(prev.gridId, nextParams)
+  const newBind = makeLayer(prev.gridId, nextParams)
   let replaced = false
   const nextBasis = prev.basis.map((layer) => {
     if (layer.id === oldLayer.id && paramsEqual(layer.params, oldLayer.params)) {
       replaced = true
-      return newLayer
+      return newBind
     }
     return layer
   })
-  const basis = replaced ? nextBasis : [...nextBasis, newLayer]
+  const basis = replaced ? nextBasis : [...nextBasis, newBind]
   const remapped = remeshCells(cellsToArrangementMap(doc.cells), prev.basis, basis, size)
-  const active: ArrangementGridLayer = {
-    gridId: prev.gridId,
-    name: gridById(prev.gridId).name,
-    params: nextParams,
-    basis,
-    cells: remapped,
-  }
-  const arrangement: ArrangementSpec = {
-    ...prev,
-    params: nextParams,
-    basis,
-    gridLayers: upsertGridLayer(prev.gridLayers ?? [], active),
-  }
-  return applyArrangementBuffer(doc, arrangement, remapped)
+  const ink = sparseToMap(remapped)
+  const activeId = prev.activeSceneLayerId
+  let nextDoc = doc
+  const layers = doc.layers.map((l) => {
+    if (l.id !== activeId) return l
+    const updated = { ...l, arrangement: bindingOf(prev.gridId, nextParams, basis) }
+    const replacedInk = replaceLayerInk(nextDoc, updated, ink)
+    nextDoc = replacedInk.doc
+    return replacedInk.layer
+  })
+  const arrangement: ArrangementSpec = { ...prev, params: nextParams, basis }
+  const dims = arrangementBufferDims(arrangement)
+  return syncDoc({
+    ...nextDoc,
+    arrangement,
+    layers,
+    cols: dims.cols,
+    rows: dims.rows,
+    sub: 1,
+  })
 }
 
-/**
- * Resize the project construction plate. Every grid layer remeshes onto the new size; switching
- * grid types never changes boardSize — only this path does.
- */
+/** Resize the project plate; remesh every scene layer's object ink. */
 export function docWithArrangementBoardSize(doc: Doc, nextSize: number): Doc | null {
-  if (!isArrangementDoc(doc) || !doc.arrangement) return null
+  if (!isArrangementDoc(doc) || !doc.arrangement || !doc.layers) return null
   const prev = doc.arrangement
   const from = boardSizeOf(prev)
   const to = clampBoardSize(nextSize)
   if (from === to) return null
 
-  const live = cellsToArrangementMap(doc.cells)
-  const remappedLive = remeshCells(live, prev.basis, prev.basis, from, to)
-  const layers = (prev.gridLayers ?? []).map((layer) => {
-    if (layer.gridId === prev.gridId) {
-      return { ...layer, cells: remappedLive }
-    }
-    return {
-      ...layer,
-      cells: remeshCells(layer.cells, layer.basis, layer.basis, from, to),
-    }
+  let nextDoc = doc
+  const layers = doc.layers.map((layer) => {
+    const bind = layer.arrangement
+    if (!bind) return layer
+    const paintCount = arrangementBufferDims({ ...prev, basis: bind.basis }).paintCount
+    const sparse = cellsToArrangementMap(layerInkBuffer(layer, paintCount))
+    const remapped = remeshCells(sparse, bind.basis, bind.basis, from, to)
+    const replacedInk = replaceLayerInk(nextDoc, layer, sparseToMap(remapped))
+    nextDoc = replacedInk.doc
+    return replacedInk.layer
   })
-  const arrangement: ArrangementSpec = {
-    ...prev,
-    boardSize: to,
-    ...(layers.length > 0 ? { gridLayers: layers } : {}),
-  }
-  return applyArrangementBuffer(doc, arrangement, remappedLive)
+
+  const arrangement: ArrangementSpec = { ...prev, boardSize: to }
+  const dims = arrangementBufferDims(arrangement)
+  return syncDoc({
+    ...nextDoc,
+    arrangement,
+    layers,
+    cols: dims.cols,
+    rows: dims.rows,
+    sub: 1,
+  })
 }
 
 export function docWithSavedUserGrid(doc: Doc, name: string): Doc | null {
@@ -261,38 +272,113 @@ export function docWithoutUserGrid(doc: Doc, id: string): Doc | null {
   })
 }
 
-/**
- * Remove a parked grid layer by grid id. Deleting the active type clears its ink but keeps the type
- * selected; deleting another type only drops that layer.
- */
-export function docWithoutArrangementGridLayer(doc: Doc, gridId: string): Doc | null {
+/** Clear canvas: drop every scene layer, keep one empty layer for the current grid. */
+export function docClearedArrangement(doc: Doc): Doc | null {
   if (!isArrangementDoc(doc) || !doc.arrangement) return null
   const prev = doc.arrangement
-  const layers = (prev.gridLayers ?? []).filter((l) => l.gridId !== gridId)
-  if (layers.length === (prev.gridLayers ?? []).length && prev.gridId !== gridId) return null
+  const bind = bindingOf(prev.gridId, prev.params, prev.basis)
+  const created = newLayer(
+    { ...doc, layers: null, nextNodeId: Math.max(1, doc.nextNodeId) },
+    gridById(prev.gridId).name,
+    bind,
+  )
+  const arrangement: ArrangementSpec = {
+    ...prev,
+    activeSceneLayerId: created.layer.id,
+    gridLayers: undefined,
+  }
+  const dims = arrangementBufferDims(arrangement)
+  return syncDoc({
+    ...created.doc,
+    arrangement,
+    layers: [created.layer],
+    cols: dims.cols,
+    rows: dims.rows,
+    sub: 1,
+  })
+}
 
-  if (prev.gridId === gridId) {
-    const empty: ArrangementGridLayer = {
-      gridId,
-      name: gridById(gridId).name,
-      params: prev.params,
-      basis: cloneBasis(prev.basis),
-      cells: {},
-    }
+/** Ensure scene layers carry arrangement bindings (migrate legacy gridLayers / bare scenes). */
+export function ensureArrangementLayerBindings(doc: Doc): Doc {
+  if (!isArrangementDoc(doc) || !doc.arrangement) return doc
+  const prev = doc.arrangement
+
+  if (!doc.layers || doc.layers.length === 0) {
+    const bind = bindingOf(prev.gridId, prev.params, prev.basis)
+    const created = newLayer(doc, gridById(prev.gridId).name, bind)
     const arrangement: ArrangementSpec = {
       ...prev,
-      ...(layers.length > 0
-        ? { gridLayers: upsertGridLayer(layers, empty) }
-        : { gridLayers: undefined }),
+      activeSceneLayerId: created.layer.id,
+      gridLayers: undefined,
     }
-    return applyArrangementBuffer(doc, arrangement, {})
+    const dims = arrangementBufferDims(arrangement)
+    return syncDoc({
+      ...created.doc,
+      arrangement,
+      layers: [created.layer],
+      cols: dims.cols,
+      rows: dims.rows,
+      sub: 1,
+    })
   }
 
+  if (doc.layers.every((l) => !l.arrangement) && (prev.gridLayers?.length ?? 0) > 0) {
+    let nextDoc = doc
+    const layers: SceneLayer[] = []
+    for (const g of prev.gridLayers!) {
+      const bind = bindingOf(g.gridId, g.params, g.basis)
+      const created = newLayer(nextDoc, g.name || gridById(g.gridId).name, bind)
+      nextDoc = created.doc
+      const ink = sparseToMap(g.cells)
+      if (ink.size > 0) {
+        const seeded = replaceLayerInk(nextDoc, created.layer, ink)
+        nextDoc = seeded.doc
+        layers.push(seeded.layer)
+      } else {
+        layers.push(created.layer)
+      }
+    }
+    const active =
+      layers.find((l) => l.arrangement?.gridId === prev.gridId) ?? layers[layers.length - 1]!
+    const arrangement: ArrangementSpec = {
+      ...prev,
+      activeSceneLayerId: active.id,
+      gridLayers: undefined,
+      gridId: active.arrangement!.gridId,
+      params: active.arrangement!.params,
+      basis: cloneBasis(active.arrangement!.basis),
+    }
+    const dims = arrangementBufferDims(arrangement)
+    return syncDoc({
+      ...nextDoc,
+      arrangement,
+      layers,
+      cols: dims.cols,
+      rows: dims.rows,
+      sub: 1,
+    })
+  }
+
+  const layers = doc.layers.map((l, i) =>
+    l.arrangement
+      ? l
+      : {
+          ...l,
+          arrangement: bindingOf(prev.gridId, prev.params, prev.basis),
+          name: l.name || (i === doc.layers!.length - 1 ? gridById(prev.gridId).name : l.name),
+        },
+  )
+  const activeId = prev.activeSceneLayerId ?? layers[layers.length - 1]!.id
+  if (
+    prev.activeSceneLayerId === activeId &&
+    layers.every((l, i) => l === doc.layers![i] || l.arrangement)
+  ) {
+    const unchanged = layers.every((l, i) => l === doc.layers![i])
+    if (unchanged) return doc
+  }
   return syncDoc({
     ...doc,
-    arrangement: {
-      ...prev,
-      ...(layers.length > 0 ? { gridLayers: layers } : { gridLayers: undefined }),
-    },
+    layers,
+    arrangement: { ...prev, activeSceneLayerId: activeId, gridLayers: undefined },
   })
 }

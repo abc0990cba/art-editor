@@ -24,8 +24,9 @@ behaviour as a first-class mode, while keeping lattice pixel paint unchanged.
 
 ## Consequences
 
-- Switching grids is a **layer switch**: one `ArrangementGridLayer` per grid type (park / restore
-  ink, never remesh across types). Returning to a type reopens that same layer.
+- Switching grids creates a **new scene layer** bound to that grid type (duplicates allowed). The
+  Layers panel is the source of truth; activating a layer restores its grid binding. One layer
+  never mixes grid types. Clear canvas resets to a single empty layer.
 - Project `boardSize` (default 400) is shared by every grid layer; library guides are authored on
   the reference 240 plate and scaled onto the project canvas.
 - Brush tip size / lattice effects do not apply; pencil and eraser fill whole faces.

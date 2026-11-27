@@ -1,4 +1,4 @@
-import { arrangementBuildGeometry } from '../arrangement/index.ts'
+import { arrangementBuildSceneGeometry } from '../arrangement/index.ts'
 import { cellShapeFragment } from '../cell-shapes/index.ts'
 import { paletteLuma, toneScale } from '../color/color.ts'
 import type { Doc, ElementStyle, Link } from '../core/doc'
@@ -144,17 +144,9 @@ function sceneGeometry(doc: Doc, staging?: Staging): Geometry {
 }
 
 export function buildGeometry(doc: Doc, staging?: Staging): Geometry {
-  // Construction grids: one pass over parked gridLayers + live buffer. Must not go through
-  // sceneGeometry's empty-layer skip — switching to a blank type would hide every underlay until
-  // the next stroke.
+  // Construction grids: one scene layer = one grid binding; draw every visible layer's faces.
   if (doc.docKind === 'arrangement' && doc.arrangement) {
-    return {
-      paths: arrangementBuildGeometry(
-        doc.arrangement,
-        mergedCells(doc, staging),
-        staging?.palette ?? doc.palette,
-      ),
-    }
+    return { paths: arrangementBuildSceneGeometry(doc, staging) }
   }
   if (doc.layers) return sceneGeometry(doc, staging)
   const cells = mergedCells(doc, staging)

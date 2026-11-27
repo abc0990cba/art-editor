@@ -17,12 +17,22 @@
  * another object's cells. The layers panel displays the reversed order, like every major editor.
  */
 
+import type { GridParams } from '../arrangement/grid-params.ts'
+import type { ArrangementLayer } from '../arrangement/overlay.ts'
 import { paletteLuma } from '../color/color.ts'
 import { docGrid } from '../grids/index.ts'
 import { graphColors, type Graph } from '../nodes'
 import { evalGraphMemo } from '../nodes/eval-memo.ts'
 import type { Doc, ElementStyle, Link } from './doc'
 import { elementFromDoc } from './doc-style.ts'
+
+/** One construction-grid binding on a scene layer (arrangement docs only). */
+export interface SceneLayerArrangement {
+  gridId: string
+  params: GridParams
+  basis: ArrangementLayer[]
+}
+
 export interface SceneObj {
   kind: 'obj'
   id: number
@@ -62,13 +72,30 @@ export interface SceneLayer {
   visible: boolean
   locked: boolean
   children: SceneItem[]
+  /**
+   * Construction grids: exactly one grid type per layer. Switching the library grid creates a new
+   * layer; several layers may share the same gridId.
+   */
+  arrangement?: SceneLayerArrangement
 }
 
 /** Fresh empty layer with the next id from the doc's counter. */
-export function newLayer(doc: Doc, name = ''): { layer: SceneLayer; doc: Doc } {
+export function newLayer(
+  doc: Doc,
+  name = '',
+  arrangement?: SceneLayerArrangement,
+): { layer: SceneLayer; doc: Doc } {
   const id = doc.nextNodeId
   return {
-    layer: { kind: 'layer', id, name, visible: true, locked: false, children: [] },
+    layer: {
+      kind: 'layer',
+      id,
+      name,
+      visible: true,
+      locked: false,
+      children: [],
+      ...(arrangement ? { arrangement } : {}),
+    },
     doc: { ...doc, nextNodeId: id + 1 },
   }
 }
@@ -297,13 +324,16 @@ function buildComposite(doc: Doc, dims: string): Composite {
   const hexValue = (hex: string) => (hexIdx.get(hex.toLowerCase()) ?? 0) + 1
   const luma = (value: number) => paletteLuma(derived, value)
 
-  // pass 2: evaluate graphs (or take the stored ink) and paint bottom → top
+  // pass 2: evaluate graphs (or take the stored ink) and paint bottom → top.
+  // Arrangement: flat buffer is the active scene layer only — other layers keep incompatible face
+  // topologies and render from their own objects in arrangementBuildSceneGeometry.
+  const activeArrId =
+    doc.docKind === 'arrangement' ? doc.arrangement?.activeSceneLayerId : undefined
   for (const obj of all) elements[obj.id - 1] = obj.style
   for (const layer of doc.layers!) {
+    if (activeArrId != null && layer.id !== activeArrId) continue
     for (const obj of visibleObjs(layer)) {
       if (obj.graph) {
-        // single eval pass: the raster nodes fill the map, the style nodes write the
-        // style clone — the evaluated appearance becomes the object's element style
         const { cells: ink, style } = evalGraphMemo(
           obj.graph,
           {
@@ -347,7 +377,7 @@ export function syncDoc(doc: Doc): Doc {
   // the base palette fingerprint is part of the key: graph colors resolve against it,
   // so a palette edit must rebuild the derived palette and re-evaluate the graphs;
   // rotation/even-ness feed the grid the transform nodes evaluate against
-  const dims = `${doc.gridType}|${doc.cols}|${doc.rows}|${doc.sub}|${doc.gridRotation ?? 0}|${doc.radialEven ? 'e' : 'u'}|${doc.palette.join(',')}`
+  const dims = `${doc.gridType}|${doc.cols}|${doc.rows}|${doc.sub}|${doc.gridRotation ?? 0}|${doc.radialEven ? 'e' : 'u'}|${doc.arrangement?.activeSceneLayerId ?? ''}|${doc.palette.join(',')}`
   let cached = compositeCache.get(layers)
   if (!cached || cached.dims !== dims) {
     cached = buildComposite(doc, dims)

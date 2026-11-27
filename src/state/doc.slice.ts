@@ -27,12 +27,13 @@ import type { Graph } from '../engine/nodes/index.ts'
 import { fitGraphToCanvas } from '../engine/nodes/index.ts'
 import { GRAPH_PRESETS } from '../engine/nodes/presets.ts'
 import {
+  docWithActiveArrangementLayer,
   docWithArrangementBoardSize,
   docWithArrangementGrid,
   docWithArrangementParams,
   docWithSavedUserGrid,
-  docWithoutArrangementGridLayer,
   docWithoutUserGrid,
+  ensureArrangementLayerBindings,
 } from './arrangement-doc.util.ts'
 import type { State } from './editor.store.ts'
 import { activeLayerOf } from './store-internals.util.ts'
@@ -81,8 +82,6 @@ export interface DocSlice {
   saveArrangementUserGrid: (name: string) => void
   /** Remove a saved user construction variant. */
   deleteArrangementUserGrid: (id: string) => void
-  /** Remove a parked construction-grid layer by grid id. */
-  deleteArrangementGridLayer: (gridId: string) => void
   /** Replace the canvas with converted photo pixels (square grid); one undoable step */
   importPixels: (r: ImportResult) => void
   // layers panel — structure actions mutate the doc's scene tree (undoable)
@@ -286,14 +285,24 @@ export function createDocSlice({ set }: SliceApi): DocSlice {
         }
       }),
     setSub: (sub) => set((s) => ({ doc: subbedDoc(s.doc, sub) })),
-    loadDoc: (doc) => set({ doc: ensureScene(doc) }),
+    loadDoc: (doc) => set({ doc: ensureArrangementLayerBindings(ensureScene(doc)) }),
     newDoc: () => set({ doc: freshDoc() }),
     newArrangementDoc: (gridId, boardSize) =>
-      set({ doc: ensureScene(defaultArrangementDoc(gridId, boardSize)) }),
+      set(() => {
+        const doc = ensureArrangementLayerBindings(
+          ensureScene(defaultArrangementDoc(gridId, boardSize)),
+        )
+        const activeLayerId = doc.arrangement?.activeSceneLayerId ?? doc.layers?.at(-1)?.id ?? null
+        return { doc, activeLayerId, selection: [] }
+      }),
     setArrangementGrid: (gridId, params) =>
       set((s) => {
         const doc = docWithArrangementGrid(s.doc, gridId, params)
-        return doc ? { doc } : {}
+        if (!doc) return {}
+        return {
+          doc,
+          activeLayerId: doc.arrangement?.activeSceneLayerId ?? s.activeLayerId,
+        }
       }),
     setArrangementParams: (patch) =>
       set((s) => {
@@ -313,11 +322,6 @@ export function createDocSlice({ set }: SliceApi): DocSlice {
     deleteArrangementUserGrid: (id) =>
       set((s) => {
         const doc = docWithoutUserGrid(s.doc, id)
-        return doc ? { doc } : {}
-      }),
-    deleteArrangementGridLayer: (gridId) =>
-      set((s) => {
-        const doc = docWithoutArrangementGridLayer(s.doc, gridId)
         return doc ? { doc } : {}
       }),
     importPixels: (r) =>
@@ -349,16 +353,48 @@ export function createDocSlice({ set }: SliceApi): DocSlice {
         }
       }),
 
-    setActiveLayer: (id) => set({ activeLayerId: id }),
+    setActiveLayer: (id) =>
+      set((s) => {
+        if (id == null) return { activeLayerId: null }
+        if (s.doc.docKind === 'arrangement') {
+          const doc = docWithActiveArrangementLayer(s.doc, id) ?? s.doc
+          return { activeLayerId: id, doc }
+        }
+        return { activeLayerId: id }
+      }),
     addLayer: () =>
       set((s) => {
         if (!s.doc.layers) return s
-        const { layer, doc } = newLayer(s.doc)
-        // insert directly above the active layer (tree order: bottom → top)
+        // arrangement: new layer clones the active grid binding (same type, empty ink)
+        const active = s.doc.layers.find((l) => l.id === s.activeLayerId)
+        const bind =
+          s.doc.docKind === 'arrangement'
+            ? (active?.arrangement ??
+              (s.doc.arrangement
+                ? {
+                    gridId: s.doc.arrangement.gridId,
+                    params: { ...s.doc.arrangement.params },
+                    basis: s.doc.arrangement.basis.map((b) => ({
+                      id: b.id,
+                      params: { ...b.params },
+                    })),
+                  }
+                : undefined))
+            : undefined
+        const { layer, doc } = newLayer(s.doc, bind ? active?.name || '' : '', bind)
         const idx = s.doc.layers.findIndex((l) => l.id === s.activeLayerId)
         const layers = [...s.doc.layers]
         layers.splice(idx === -1 ? layers.length : idx + 1, 0, layer)
-        return { doc: syncDoc({ ...doc, layers }), activeLayerId: layer.id }
+        let next = syncDoc({ ...doc, layers })
+        if (next.docKind === 'arrangement' && next.arrangement) {
+          next = {
+            ...next,
+            arrangement: { ...next.arrangement, activeSceneLayerId: layer.id },
+          }
+          const activated = docWithActiveArrangementLayer(next, layer.id)
+          if (activated) next = activated
+        }
+        return { doc: next, activeLayerId: layer.id }
       }),
     deleteLayer: (id) =>
       set((s) => {
@@ -370,7 +406,11 @@ export function createDocSlice({ set }: SliceApi): DocSlice {
           s.activeLayerId === id
             ? (layers[Math.min(idx, layers.length - 1)]?.id ?? null)
             : s.activeLayerId
-        return { doc: syncDoc({ ...s.doc, layers }), activeLayerId }
+        let doc = syncDoc({ ...s.doc, layers })
+        if (doc.docKind === 'arrangement' && activeLayerId != null) {
+          doc = docWithActiveArrangementLayer(doc, activeLayerId) ?? doc
+        }
+        return { doc, activeLayerId }
       }),
     renameNode: (id, name) =>
       set((s) => {

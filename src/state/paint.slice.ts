@@ -1,6 +1,7 @@
 import type { Doc, Link } from '../engine/core/doc.ts'
 import { elementFromDoc, resolveColor } from '../engine/core/doc.ts'
 import { nodeProtected, syncDoc, type SceneItem } from '../engine/core/scene.ts'
+import { docClearedArrangement } from './arrangement-doc.util.ts'
 import type { State } from './editor.store.ts'
 import {
   activeLayerOf,
@@ -168,6 +169,17 @@ export function createPaintSlice({ set, get }: SliceApi): PaintSlice {
       }),
     clear: () =>
       set((s) => {
+        // arrangement: drop every scene layer, keep one empty layer for the current grid
+        if (s.doc.docKind === 'arrangement') {
+          const doc = docClearedArrangement(s.doc)
+          if (doc) {
+            return {
+              doc,
+              selection: [],
+              activeLayerId: doc.arrangement?.activeSceneLayerId ?? null,
+            }
+          }
+        }
         // scene path: wipe the ink but keep the layer/group structure
         if (s.doc.layers) {
           const layers = s.doc.layers.map((l) => ({ ...l, children: [] }))

@@ -26,6 +26,12 @@ interface SceneGroupJSON {
   children: SceneItemJSON[]
 }
 
+interface SceneLayerArrangementJSON {
+  gridId: string
+  params: Record<string, number>
+  basis: { id: string; params: Record<string, number> }[]
+}
+
 interface SceneLayerJSON {
   kind: 'layer'
   id: number
@@ -33,6 +39,7 @@ interface SceneLayerJSON {
   visible: boolean
   locked: boolean
   children: SceneItemJSON[]
+  arrangement?: SceneLayerArrangementJSON
 }
 
 type SceneItemJSON = SceneObjJSON | SceneGroupJSON
@@ -105,6 +112,18 @@ function serializeLayer(layer: SceneLayer): SceneLayerJSON {
     visible: layer.visible,
     locked: layer.locked,
     children: layer.children.map(serializeItem),
+    ...(layer.arrangement
+      ? {
+          arrangement: {
+            gridId: layer.arrangement.gridId,
+            params: { ...layer.arrangement.params },
+            basis: layer.arrangement.basis.map((b) => ({
+              id: b.id,
+              params: { ...b.params },
+            })),
+          },
+        }
+      : {}),
   }
 }
 

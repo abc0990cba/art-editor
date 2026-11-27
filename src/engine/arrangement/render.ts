@@ -1,12 +1,15 @@
 /** Geometry + overlay paths for arrangement documents. */
 
+import type { Doc } from '../core/doc.ts'
+import { visibleObjs } from '../core/scene.ts'
 import type { StyledPath } from '../geometry/types.ts'
+import type { Staging } from '../geometry/types.ts'
 import type { GuideRole, Primitive } from './geometry.ts'
-import { guidesForLayer, arrangementFor } from './overlay.ts'
+import { arrangementFor, guidesForLayer } from './overlay.ts'
 import { boardSizeOf, visibleLayer, type ArrangementSpec } from './spec.ts'
 
 /** Per-colour merged outlines for one basis + dense or sparse face fills. */
-function geometryForBasis(
+export function geometryForBasis(
   basis: ArrangementSpec['basis'],
   boardSize: number,
   faceColor: (faceId: number) => number,
@@ -32,8 +35,57 @@ function geometryForBasis(
 }
 
 /**
- * Inactive grid layers under the live buffer. Each construction-grid type keeps its own basis —
- * switching types never remeshes across layers.
+ * Draw every visible scene layer with its own construction-grid binding. Live staging merges into
+ * the active scene layer only.
+ */
+function layerFaceBuffer(
+  layer: NonNullable<Doc['layers']>[number],
+  faceCount: number,
+  staging: Staging | undefined,
+  inkLayerId: number | undefined,
+): Uint16Array {
+  const buf = new Uint16Array(faceCount)
+  for (const obj of visibleObjs(layer)) {
+    for (const [i, v] of obj.cells) {
+      if (i >= 0 && i < faceCount && v > 0) buf[i] = v
+    }
+  }
+  if (!staging?.cells || layer.id !== inkLayerId) return buf
+  for (const [i, v] of staging.cells) {
+    if (i < 0 || i >= faceCount) continue
+    buf[i] = v === null || v === 0 ? 0 : v
+  }
+  return buf
+}
+
+export function arrangementBuildSceneGeometry(doc: Doc, staging?: Staging): StyledPath[] {
+  const spec = doc.arrangement
+  if (!spec) return []
+  const size = boardSizeOf(spec)
+  const palette = staging?.palette ?? doc.palette
+  const layers = doc.layers
+  if (!layers || layers.length === 0) {
+    return arrangementBuildGeometry(spec, doc.cells, palette)
+  }
+
+  const paths: StyledPath[] = []
+  const inkLayerId = staging?.layerId ?? spec.activeSceneLayerId ?? layers.at(-1)?.id
+  let drewBinding = false
+  for (const layer of layers) {
+    if (!layer.visible || !layer.arrangement) continue
+    drewBinding = true
+    const bind = layer.arrangement
+    const faceCount = Math.max(1, arrangementFor(bind.basis, size).faces.length)
+    const buf = layerFaceBuffer(layer, faceCount, staging, inkLayerId)
+    paths.push(...geometryForBasis(bind.basis, size, (id) => buf[id] ?? 0, palette))
+  }
+  if (!drewBinding) return arrangementBuildGeometry(spec, doc.cells, palette)
+  return paths
+}
+
+/**
+ * Legacy / flat path: parked `gridLayers` under the live buffer. Prefer
+ * `arrangementBuildSceneGeometry` when scene bindings exist.
  */
 export function arrangementBuildGeometry(
   spec: ArrangementSpec,

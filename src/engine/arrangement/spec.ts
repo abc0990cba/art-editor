@@ -29,7 +29,7 @@ export interface ArrangementGridLayer {
 
 /** Spec stored on Doc when docKind === 'arrangement'. */
 export interface ArrangementSpec {
-  /** Grid shown on the sheet (active layer). */
+  /** Grid shown on the sheet (active scene layer). */
   gridId: string
   /** Param overrides for the visible grid. */
   params: GridParams
@@ -40,10 +40,9 @@ export interface ArrangementSpec {
   boardSize: number
   /** Guides that cut the live paint buffer; cells address pieces of this overlay. */
   basis: ArrangementLayer[]
-  /**
-   * All visited grid types (including the active one after a switch). Inactive layers render under
-   * the live buffer; switching back restores that layer's cells.
-   */
+  /** Scene layer that owns the live buffer (face indices match this layer's basis only). */
+  activeSceneLayerId?: number
+  /** @deprecated Prefer scene layer `arrangement` bindings. Kept for load migration. */
   gridLayers?: ArrangementGridLayer[]
   /** User-saved construction variants (appear in the library picker). */
   userGrids?: UserArrangementGrid[]

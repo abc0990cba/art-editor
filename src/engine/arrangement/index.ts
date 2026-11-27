@@ -29,7 +29,6 @@ export {
   boardSizeOf,
   defaultArrangementSpec,
   parseArrangementSpec,
-  type ArrangementGridLayer,
   type ArrangementSpec,
   type UserArrangementGrid,
 } from './spec.ts'
@@ -46,6 +45,7 @@ export {
 } from './symmetry.util.ts'
 export {
   arrangementBuildGeometry,
+  arrangementBuildSceneGeometry,
   arrangementOverlayPath,
   arrangementOverlayPaths,
 } from './render.ts'

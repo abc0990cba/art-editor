@@ -166,7 +166,7 @@ export const en = {
   'project.canvasKind.arrangement': 'Construction grids',
   'arrangement.section': 'Construction grids',
   'arrangement.hint':
-    'Rule-built guide grids: paint faces cut by lines and circles. Same symmetry modes as the lattice.',
+    'Each grid pick creates a Layers-panel layer bound to that grid. One layer = one grid type; switch layers to switch grids.',
   'arrangement.createHint':
     'One square board for the whole project. Every construction-grid type shares this size; switching grids keeps the canvas.',
   'arrangement.boardSize': 'Board size',
