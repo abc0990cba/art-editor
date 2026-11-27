@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
-import {
-  arrangementGuidePrimitives,
-  arrangementHitPieces,
-  arrangementHoverPath,
-  arrangementOverlayPath,
-} from '../../engine/arrangement/index.ts'
+import { arrangementHitPieces, arrangementHoverPath } from '../../engine/arrangement/index.ts'
 import { STAGE_THEMES, docExtent, type Doc } from '../../engine/core/doc.ts'
 import { nodeProtected, type SceneLayer } from '../../engine/core/scene.ts'
 import { scrollbarMetrics } from '../../engine/core/scrollbars.ts'
@@ -31,7 +26,12 @@ import {
 } from './canvas-stage.util.ts'
 import { diffusionContourPath, hoverCellCenter, strokeKernelRing } from './diffusion-guides.util.ts'
 import { drawToolHover } from './draw-tool-hover.util.ts'
-import { cellPolygonOverlayPath, modularOverlayPath, squareGridLines } from './grid-overlay.util.ts'
+import {
+  arrangementGridLinePaths,
+  cellPolygonOverlayPath,
+  modularOverlayPath,
+  squareGridLines,
+} from './grid-overlay.util.ts'
 import { ScopeHint } from './scope-hint.component.tsx'
 import { clickSelectionIds } from './select-hit.util.ts'
 import { SelectionActions } from './selection-actions.component.tsx'
@@ -749,37 +749,30 @@ export function CanvasStage({ onDropFile }: { onDropFile?: (file: File) => void 
     if (tool !== 'pen') penRef.current.onToolChange()
   }, [tool, pendingLink])
 
-  // cached overlay: arrangement guides, modular tracks, or non-square cell polygons
+  // modular / non-square overlay (arrangement strokes via gridLinePaths)
   const gridOverlayPath = useMemo(() => {
-    if (arrangement && arrangementSpec) {
-      return new Path2D(arrangementOverlayPath(arrangementGuidePrimitives(arrangementSpec)))
-    }
+    if (arrangement) return null
     if (modular && modularGrid) return modularOverlayPath(modularGrid)
-    if (isSquare) return null
-    return cellPolygonOverlayPath(grid)
-  }, [arrangement, arrangementSpec, modular, modularGrid, isSquare, grid])
+    return isSquare ? null : cellPolygonOverlayPath(grid)
+  }, [arrangement, modular, modularGrid, isSquare, grid])
 
-  // diffusion aids active only while metaball mode renders (guides toggle)
   const showDiffusion = showDiffusionGuides && doc.renderMode === 'metaball'
 
-  // square-grid lines + diffusion half-pitch, prebuilt and rebuilt only when the grid changes
-  const gridLinePaths = useMemo(
-    () =>
-      isSquare
-        ? squareGridLines({
-            bw,
-            bh,
-            sub: doc.sub,
-            w: extent.w,
-            h: extent.h,
-            emphasis: gridEmphasis,
-            half: showDiffusion,
-          })
-        : null,
-    [isSquare, bw, bh, doc.sub, extent.w, extent.h, gridEmphasis, showDiffusion],
-  )
+  // lattice lines, or arrangement multi-tone guides (tracks / corners / centres)
+  const gridLinePaths = useMemo(() => {
+    if (arrangement && arrangementSpec) return arrangementGridLinePaths(arrangementSpec)
+    if (!isSquare) return null
+    return squareGridLines({
+      bw,
+      bh,
+      sub: doc.sub,
+      w: extent.w,
+      h: extent.h,
+      emphasis: gridEmphasis,
+      half: showDiffusion,
+    })
+  }, [arrangement, arrangementSpec, isSquare, bw, bh, doc.sub, extent, gridEmphasis, showDiffusion])
 
-  // dashed threshold contour of the merged metaball field (diffusion guides)
   const contourPath = useMemo(
     () => (showDiffusion ? diffusionContourPath(doc) : null),
     [showDiffusion, doc],

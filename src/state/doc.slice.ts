@@ -1,17 +1,10 @@
-import {
-  arrangementBufferDims,
-  arrangementMapToCells,
-  cellsToArrangementMap,
-  rebase,
-  type ArrangementSpec,
-} from '../engine/arrangement/index.ts'
+import type { GridParams } from '../engine/arrangement/index.ts'
 import type { Doc, GridType, SubDetail } from '../engine/core/doc.ts'
 import {
   defaultArrangementDoc,
   defaultDoc,
   defaultModularDoc,
   elementFromDoc,
-  isArrangementDoc,
   isModularDoc,
 } from '../engine/core/doc.ts'
 import { deserialize } from '../engine/core/project.ts'
@@ -46,6 +39,12 @@ import {
 import type { Graph } from '../engine/nodes/index.ts'
 import { fitGraphToCanvas } from '../engine/nodes/index.ts'
 import { GRAPH_PRESETS } from '../engine/nodes/presets.ts'
+import {
+  docWithArrangementGrid,
+  docWithArrangementParams,
+  docWithSavedUserGrid,
+  docWithoutUserGrid,
+} from './arrangement-doc.util.ts'
 import type { State } from './editor.store.ts'
 import { activeLayerOf } from './store-internals.util.ts'
 import type { ImportLayering } from './tools.slice.ts'
@@ -91,7 +90,13 @@ export interface DocSlice {
   /** Fresh arrangement (CreateX-style) document; one undoable step */
   newArrangementDoc: (gridId?: string) => void
   /** Switch the visible arrangement grid (and refine the basis); remaps ink. */
-  setArrangementGrid: (gridId: string) => void
+  setArrangementGrid: (gridId: string, params?: GridParams) => void
+  /** Patch params of the visible construction grid; remeshes faces and remaps ink. */
+  setArrangementParams: (patch: GridParams) => void
+  /** Bookmark the current grid+params as a named user construction variant. */
+  saveArrangementUserGrid: (name: string) => void
+  /** Remove a saved user construction variant. */
+  deleteArrangementUserGrid: (id: string) => void
   /** Replace the canvas with converted photo pixels (square grid); one undoable step */
   importPixels: (r: ImportResult) => void
   // layers panel — structure actions mutate the doc's scene tree (undoable)
@@ -138,24 +143,6 @@ function docWithModularSpec(doc: Doc, spec: ModularSquareSpec): Doc | null {
     sub: 1,
     cells,
     cellObj,
-  })
-}
-
-/** Switch arrangement grid: carry ink across basis via Gridmark rebase. */
-function docWithArrangementGrid(doc: Doc, gridId: string): Doc | null {
-  if (!isArrangementDoc(doc) || !doc.arrangement) return null
-  if (doc.arrangement.gridId === gridId) return null
-  const remapped = rebase(cellsToArrangementMap(doc.cells), doc.arrangement.basis, gridId)
-  const arrangement: ArrangementSpec = { gridId, basis: remapped.basis }
-  const dims = arrangementBufferDims(arrangement)
-  return syncDoc({
-    ...doc,
-    arrangement,
-    cols: dims.cols,
-    rows: dims.rows,
-    sub: 1,
-    cells: arrangementMapToCells(remapped.cells, dims.paintCount),
-    cellObj: null,
   })
 }
 
@@ -340,9 +327,24 @@ export function createDocSlice({ set }: SliceApi): DocSlice {
         return doc ? { doc } : {}
       }),
     newArrangementDoc: (gridId) => set({ doc: ensureScene(defaultArrangementDoc(gridId)) }),
-    setArrangementGrid: (gridId) =>
+    setArrangementGrid: (gridId, params) =>
       set((s) => {
-        const doc = docWithArrangementGrid(s.doc, gridId)
+        const doc = docWithArrangementGrid(s.doc, gridId, params)
+        return doc ? { doc } : {}
+      }),
+    setArrangementParams: (patch) =>
+      set((s) => {
+        const doc = docWithArrangementParams(s.doc, patch)
+        return doc ? { doc } : {}
+      }),
+    saveArrangementUserGrid: (name) =>
+      set((s) => {
+        const doc = docWithSavedUserGrid(s.doc, name)
+        return doc ? { doc } : {}
+      }),
+    deleteArrangementUserGrid: (id) =>
+      set((s) => {
+        const doc = docWithoutUserGrid(s.doc, id)
         return doc ? { doc } : {}
       }),
     importPixels: (r) =>

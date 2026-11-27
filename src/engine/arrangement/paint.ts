@@ -2,7 +2,7 @@
 
 import type { Arrangement } from './geometry.ts'
 import { arrangementFor, piecesByCell, type Cells } from './overlay.ts'
-import type { ArrangementSpec } from './spec.ts'
+import { visibleLayer, type ArrangementSpec } from './spec.ts'
 
 /** Piece ids under the pointer for the visible grid (empty when outside). */
 export function arrangementHitPieces(
@@ -10,21 +10,22 @@ export function arrangementHitPieces(
   x: number,
   y: number,
 ): { cellId: number; pieces: number[] } | null {
-  const cellId = arrangementFor([spec.gridId]).locate(x, y)
+  const layer = visibleLayer(spec)
+  const cellId = arrangementFor([layer]).locate(x, y)
   if (cellId < 0) return null
-  const pieces = piecesByCell(spec.gridId, spec.basis)[cellId] ?? [cellId]
+  const pieces = piecesByCell(layer, spec.basis)[cellId] ?? [cellId]
   return { cellId, pieces }
 }
 
 /** SVG path of the hovered visible-grid cell (for outline hover). */
 export function arrangementHoverPath(spec: ArrangementSpec, cellId: number): string | null {
-  const face = arrangementFor([spec.gridId]).faces[cellId]
+  const face = arrangementFor([visibleLayer(spec)]).faces[cellId]
   return face?.d ?? null
 }
 
 /** Guides of the grid shown on the sheet. */
 export function arrangementGuidePrimitives(spec: ArrangementSpec): Arrangement['guides'] {
-  return arrangementFor([spec.gridId]).guides
+  return arrangementFor([visibleLayer(spec)]).guides
 }
 
 /** Convert sparse palette-index fills ↔ Gridmark colour-map for rebase. */

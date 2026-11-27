@@ -1,21 +1,98 @@
+import { useState } from 'react'
+
 import {
   arrangementGuidePrimitives,
   arrangementOverlayPath,
+  defaultsForGrid,
   GRIDS,
+  gridById,
+  paramsForGrid,
+  type GridParamDef,
+  type UserArrangementGrid,
 } from '../../engine/arrangement/index.ts'
 import { isArrangementDoc } from '../../engine/core/doc.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
-import { Section } from '../../shared/ui/index.tsx'
+import { Section, Slider, TextField } from '../../shared/ui/index.tsx'
 import { useStore } from '../../state/editor.store.ts'
 
-/** Grid library picker for CreateX-style arrangement documents. */
+function thumbPath(gridId: string, params?: Record<string, number>): string {
+  return arrangementOverlayPath(
+    arrangementGuidePrimitives({
+      gridId,
+      params: paramsForGrid(gridId, params ?? defaultsForGrid(gridId)),
+      basis: [{ id: gridId, params: paramsForGrid(gridId, params ?? defaultsForGrid(gridId)) }],
+    }),
+  )
+}
+
+function ParamSliders({
+  defs,
+  values,
+  onChange,
+}: {
+  defs: readonly GridParamDef[]
+  values: Record<string, number>
+  onChange: (id: string, v: number) => void
+}) {
+  const { t } = useI18n()
+  // Hide wide/gutter/*Narrow when alt is off; hide step when alt is on.
+  const altOn = (values['alt'] ?? 0) >= 0.5
+  const hasAlt = defs.some((x) => x.id === 'alt')
+  const cornerStyle = Math.round(values['cornerStyle'] ?? 0)
+  const visible = defs.filter((d) => {
+    if (d.id === 'wide' || d.id === 'gutter' || d.id === 'cornerNarrow') {
+      return altOn || !hasAlt
+    }
+    if (d.id === 'step' && hasAlt) return !altOn
+    // legacy circle-radius knobs stay hidden — corner radius owns the fill now
+    if (d.id === 'radius' || d.id === 'radiusNarrow' || d.id === 'shape') return false
+    return true
+  })
+  const labelFor = (d: GridParamDef): string => {
+    if (d.id === 'cornerStyle') {
+      return cornerStyle >= 1
+        ? t('arrangement.param.cornerStyle.apple')
+        : t('arrangement.param.cornerStyle.round')
+    }
+    return t(d.labelKey as 'arrangement.param.step')
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      {visible.map((d) => (
+        <Slider
+          key={d.id}
+          label={labelFor(d)}
+          value={values[d.id] ?? d.default}
+          min={d.min}
+          max={d.max}
+          step={d.step}
+          int={d.step >= 1}
+          onChange={(v) => onChange(d.id, v)}
+        />
+      ))}
+    </div>
+  )
+}
+
+/** Grid library picker + live param editors for CreateX-style arrangement documents. */
 export function ArrangementSection() {
   const { t } = useI18n()
   const doc = useStore((s) => s.doc)
   const setArrangementGrid = useStore((s) => s.setArrangementGrid)
+  const setArrangementParams = useStore((s) => s.setArrangementParams)
+  const saveArrangementUserGrid = useStore((s) => s.saveArrangementUserGrid)
+  const deleteArrangementUserGrid = useStore((s) => s.deleteArrangementUserGrid)
+  const [saveName, setSaveName] = useState('')
   if (!isArrangementDoc(doc) || !doc.arrangement) return null
 
   const current = doc.arrangement.gridId
+  const params = doc.arrangement.params
+  const def = gridById(current)
+  const userGrids = doc.arrangement.userGrids ?? []
+
+  const applyUser = (u: UserArrangementGrid) => {
+    setArrangementGrid(u.baseId, u.params)
+  }
 
   return (
     <Section title={t('arrangement.section')} icon="canvas">
@@ -23,9 +100,7 @@ export function ArrangementSection() {
       <div className="grid grid-cols-3 gap-1.5">
         {GRIDS.map((g) => {
           const active = g.id === current
-          const d = arrangementOverlayPath(
-            arrangementGuidePrimitives({ gridId: g.id, basis: [g.id] }),
-          )
+          const d = thumbPath(g.id)
           return (
             <button
               key={g.id}
@@ -45,9 +120,78 @@ export function ArrangementSection() {
           )
         })}
       </div>
-      <p className="text-body text-[10px]">
-        {GRIDS.find((g) => g.id === current)?.name ?? current}
-      </p>
+
+      {userGrids.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <p className="text-muted text-[10px]">{t('arrangement.userGrids')}</p>
+          <div className="grid grid-cols-3 gap-1.5">
+            {userGrids.map((u) => (
+              <div
+                key={u.id}
+                className="bg-chip relative flex flex-col gap-1 rounded-md border border-transparent p-1.5"
+              >
+                <button
+                  type="button"
+                  title={u.name}
+                  onClick={() => applyUser(u)}
+                  className="flex flex-col gap-1 text-left"
+                >
+                  <svg
+                    viewBox="0 0 240 240"
+                    className="text-muted aspect-square w-full"
+                    aria-hidden
+                  >
+                    <path
+                      d={thumbPath(u.baseId, u.params)}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.25}
+                    />
+                  </svg>
+                  <span className="text-body truncate text-[9px] leading-tight">{u.name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="text-muted hover:text-body absolute top-0.5 right-0.5 text-[9px]"
+                  title={t('arrangement.deleteUser')}
+                  onClick={() => deleteArrangementUserGrid(u.id)}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <p className="text-body text-[10px] font-medium">{def.name}</p>
+      {def.params && def.params.length > 0 && (
+        <ParamSliders
+          defs={def.params}
+          values={params}
+          onChange={(id, v) => setArrangementParams({ [id]: v })}
+        />
+      )}
+
+      <div className="flex flex-wrap items-end gap-1.5">
+        <div className="min-w-0 flex-1">
+          <TextField
+            value={saveName}
+            placeholder={t('arrangement.saveName')}
+            onChange={setSaveName}
+          />
+        </div>
+        <button
+          type="button"
+          className="border-line bg-chip text-body hover:border-chip-line rounded-md border px-2 py-1 text-[10px]"
+          onClick={() => {
+            saveArrangementUserGrid(saveName || def.name)
+            setSaveName('')
+          }}
+        >
+          {t('arrangement.saveUser')}
+        </button>
+      </div>
     </Section>
   )
 }

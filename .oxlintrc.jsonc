@@ -549,7 +549,8 @@
           // 1067→1069: modular slot hit-test + overlay wiring (2026-11)
           // 1069→1071: modularGrid passed into drawToolHover (2026-11)
           // 1071→1085: arrangement face paint / overlay / hover (2026-11)
-          "max": 1085,
+          // 1085→1082: arrangement multi-tone guides extracted to grid-overlay (2026-11)
+          "max": 1082,
           "skipComments": true,
           "skipBlankLines": true
         }
@@ -957,11 +958,21 @@
       "src/state/doc.slice.ts"
     ],
     "rules": {
+      "eslint/max-lines": [
+        "error",
+        {
+          // 400→401: arrangement grid/params/user-grid actions (helpers in arrangement-doc.util)
+          "max": 401,
+          "skipComments": true,
+          "skipBlankLines": true
+        }
+      ],
       "eslint/max-lines-per-function": [
         "error",
         {
           // 150→160: modular newModularDoc + setModularSpec (helper extracted 2026-11)
-          "max": 160,
+          // 160→174: arrangement params + user-grid actions (2026-11)
+          "max": 174,
           "skipComments": true,
           "skipBlankLines": true
         }

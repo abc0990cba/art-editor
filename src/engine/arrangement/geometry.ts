@@ -11,12 +11,17 @@
 
 export const BOARD = 240
 
+/** Overlay tone for construction guides (ignored by the planar engine). */
+export type GuideRole = 'track' | 'corner' | 'center'
+
 export interface Seg {
   kind: 'seg'
   x1: number
   y1: number
   x2: number
   y2: number
+  /** Display-only: which overlay tone to stroke with. */
+  role?: GuideRole
 }
 
 export interface Circ {
@@ -24,6 +29,8 @@ export interface Circ {
   cx: number
   cy: number
   r: number
+  /** Display-only: which overlay tone to stroke with. */
+  role?: GuideRole
 }
 
 export type Primitive = Seg | Circ

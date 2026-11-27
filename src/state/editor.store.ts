@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { temporal, type ZundoOptions } from 'zundo'
 import { create } from 'zustand'
 
+import type { GridParams } from '../engine/arrangement/index.ts'
 import type { PalettePreset } from '../engine/color/index.ts'
 import type {
   Connectivity,
@@ -269,7 +270,10 @@ export interface State {
   newModularDoc: () => void
   setModularSpec: (spec: ModularSquareSpec) => void
   newArrangementDoc: (gridId?: string) => void
-  setArrangementGrid: (gridId: string) => void
+  setArrangementGrid: (gridId: string, params?: GridParams) => void
+  setArrangementParams: (patch: GridParams) => void
+  saveArrangementUserGrid: (name: string) => void
+  deleteArrangementUserGrid: (id: string) => void
   /** Replace the canvas with converted photo pixels (square grid); one undoable step */
   importPixels: (r: ImportResult) => void
   // preset library actions

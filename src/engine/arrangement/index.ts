@@ -3,8 +3,9 @@
  * fills those faces. Geometry is adapted from Gridmark (MIT).
  */
 export { buildArrangement } from './geometry.ts'
-export { GRIDS, gridById } from './grids.ts'
-export { rebase } from './overlay.ts'
+export { GRIDS, buildGrid, defaultsForGrid, gridById, paramsForGrid } from './grids.ts'
+export { paramsEqual, type GridParamDef, type GridParams } from './grid-params.ts'
+export { clearArrangementCache, makeLayer, rebase, remeshCells } from './overlay.ts'
 export {
   DEFAULT_ARRANGEMENT_GRID,
   arrangementBufferDims,
@@ -12,6 +13,7 @@ export {
   defaultArrangementSpec,
   parseArrangementSpec,
   type ArrangementSpec,
+  type UserArrangementGrid,
 } from './spec.ts'
 export {
   arrangementGuidePrimitives,
@@ -20,4 +22,8 @@ export {
   arrangementMapToCells,
   cellsToArrangementMap,
 } from './paint.ts'
-export { arrangementBuildGeometry, arrangementOverlayPath } from './render.ts'
+export {
+  arrangementBuildGeometry,
+  arrangementOverlayPath,
+  arrangementOverlayPaths,
+} from './render.ts'

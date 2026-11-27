@@ -1,9 +1,10 @@
 /** Geometry + overlay paths for arrangement documents. */
 
 import type { StyledPath } from '../geometry/types.ts'
-import type { Primitive } from './geometry.ts'
+import type { GuideRole, Primitive } from './geometry.ts'
+import { buildGrid } from './grids.ts'
 import { arrangementFor } from './overlay.ts'
-import type { ArrangementSpec } from './spec.ts'
+import { visibleLayer, type ArrangementSpec } from './spec.ts'
 
 /** Per-colour merged outlines of filled basis pieces. */
 export function arrangementBuildGeometry(
@@ -42,4 +43,43 @@ export function arrangementOverlayPath(guides: readonly Primitive[]): string {
     }
   }
   return parts.join('')
+}
+
+export interface ArrangementOverlayGroups {
+  tracks: Primitive[]
+  corners: Primitive[]
+  centers: Primitive[]
+}
+
+/**
+ * Split the visible grid's guides by role for multi-tone overlay strokes. Uses buildGrid (not the
+ * planar clip) so role tags survive.
+ */
+export function arrangementOverlayGroups(spec: ArrangementSpec): ArrangementOverlayGroups {
+  const layer = visibleLayer(spec)
+  const all = buildGrid(layer.id, layer.params)
+  const tracks: Primitive[] = []
+  const corners: Primitive[] = []
+  const centers: Primitive[] = []
+  for (const g of all) {
+    const role: GuideRole | undefined = g.role
+    if (role === 'corner') corners.push(g)
+    else if (role === 'center') centers.push(g)
+    else tracks.push(g)
+  }
+  return { tracks, corners, centers }
+}
+
+/** SVG path strings for the three overlay tones (empty string when a group has no guides). */
+export function arrangementOverlayPaths(spec: ArrangementSpec): {
+  tracks: string
+  corners: string
+  centers: string
+} {
+  const g = arrangementOverlayGroups(spec)
+  return {
+    tracks: arrangementOverlayPath(g.tracks),
+    corners: arrangementOverlayPath(g.corners),
+    centers: arrangementOverlayPath(g.centers),
+  }
 }

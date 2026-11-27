@@ -12,11 +12,11 @@ import { buildLayer, pathId, type StagePaintParams } from './stage-paint.util.ts
 
 /** Grid-on / diffusion-on gates for the baked grid layer (zoom thresholds included). */
 function gridVisibility(p: StagePaintParams): { gridOn: boolean; diffusionOn: boolean } {
-  // Lattice docs: 4 screen px per doc unit. Modular tracks are ~tens of units wide — show the
-  // overlay once a typical wide track is at least ~4 px on screen (fit zoom is often < 2).
-  const modular = p.doc.docKind === 'modular'
-  const minGridZoom = modular ? 4 / 48 : 4
-  const minDiffZoom = modular ? 2 / 48 : 2
+  // Lattice docs: 4 screen px per doc unit. Modular/arrangement tracks are tens of units wide —
+  // show the overlay once a typical wide track is at least ~4 px on screen (fit zoom is often < 2).
+  const coarse = p.doc.docKind === 'modular' || p.doc.docKind === 'arrangement'
+  const minGridZoom = coarse ? 4 / 48 : 4
+  const minDiffZoom = coarse ? 2 / 48 : 2
   return {
     gridOn: p.showGrid && p.view.zoom >= minGridZoom,
     diffusionOn: p.showDiffusion && p.view.zoom >= minDiffZoom && p.contourPath != null,
@@ -107,6 +107,27 @@ export function ensureGrid(p: StagePaintParams, size: { dpr: number; w: number; 
 
 function strokeGridPaths(p: StagePaintParams, g: CanvasRenderingContext2D, gridOn: boolean): void {
   if (!gridOn) return
+  if (p.doc.docKind === 'arrangement' && p.gridLinePaths) {
+    // Multi-tone arrangement guides: tracks / corner circles / centre fills — thicker + distinct.
+    const lp = p.gridLinePaths
+    const z = p.view.zoom
+    g.lineJoin = 'round'
+    g.lineCap = 'round'
+    g.strokeStyle = p.stage.gridMajor
+    g.lineWidth = 2 / z
+    g.stroke(lp.cell)
+    if (lp.pixel) {
+      g.strokeStyle = p.stage.pixelLine
+      g.lineWidth = 1.6 / z
+      g.stroke(lp.pixel)
+    }
+    if (lp.major) {
+      g.strokeStyle = p.stage.guide
+      g.lineWidth = 1.85 / z
+      g.stroke(lp.major)
+    }
+    return
+  }
   if (p.gridLinePaths) {
     const lp = p.gridLinePaths
     g.strokeStyle = p.stage.gridLine
@@ -128,7 +149,7 @@ function strokeGridPaths(p: StagePaintParams, g: CanvasRenderingContext2D, gridO
     }
   } else if (p.gridOverlayPath) {
     g.strokeStyle = p.stage.gridLine
-    g.lineWidth = 1 / p.view.zoom
+    g.lineWidth = 1.5 / p.view.zoom
     g.stroke(p.gridOverlayPath)
   }
 }

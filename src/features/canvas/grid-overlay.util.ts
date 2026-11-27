@@ -1,3 +1,4 @@
+import { arrangementOverlayPaths, type ArrangementSpec } from '../../engine/arrangement/index.ts'
 import type { Grid } from '../../engine/grids/index.ts'
 import { moduleGuidePath, trackGuidePath, type ModularGrid } from '../../engine/modular/index.ts'
 
@@ -6,6 +7,25 @@ import { moduleGuidePath, trackGuidePath, type ModularGrid } from '../../engine/
  * cached cell-polygon outline (non-square grids) and the prebuilt square-grid line paths. Overlays
  * never reach export — they are stroked on the canvas only.
  */
+
+/**
+ * Arrangement multi-tone guides as square-grid-shaped path bundles: cell=tracks, pixel=corners,
+ * major=centres. Stroked with distinct colours/widths in stage-paint-layers.
+ */
+export function arrangementGridLinePaths(spec: ArrangementSpec): {
+  cell: Path2D
+  pixel: Path2D | null
+  major: Path2D | null
+  half: Path2D | null
+} {
+  const o = arrangementOverlayPaths(spec)
+  return {
+    cell: new Path2D(o.tracks),
+    pixel: o.corners ? new Path2D(o.corners) : null,
+    major: o.centers ? new Path2D(o.centers) : null,
+    half: null,
+  }
+}
 
 /**
  * Modular overlay: track skeleton lines plus live rounded+inset module guides for every track×track
