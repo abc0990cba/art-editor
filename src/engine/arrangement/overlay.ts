@@ -5,7 +5,7 @@
  * on. The guides of all those layers are laid over each other and cut into pieces.
  */
 import { buildArrangement, type Arrangement } from './geometry.ts'
-import { paramsEqual, paramsKey, type GridParams } from './grid-params.ts'
+import { paramsKey, type GridParams } from './grid-params.ts'
 import { buildGrid, paramsForGrid } from './grids.ts'
 
 /** Piece id -> colour. */
@@ -79,60 +79,6 @@ function refine(
     if (colour !== undefined) out[f.id] = colour
   }
   return out
-}
-
-function coarsen(
-  cells: Cells,
-  from: readonly ArrangementLayer[],
-  to: readonly ArrangementLayer[],
-): Cells | null {
-  const src = arrangementFor(from)
-  const dst = arrangementFor(to)
-  const seen = new Map<number, string | undefined>()
-  for (const f of src.faces) {
-    const target = dst.locate(f.point[0], f.point[1])
-    if (target < 0) return null
-    const colour = cells[f.id]
-    if (!seen.has(target)) seen.set(target, colour)
-    else if (seen.get(target) !== colour) return null
-  }
-  const out: Cells = {}
-  for (const [id, colour] of seen) if (colour !== undefined) out[id] = colour
-  return out
-}
-
-function layersEqual(a: ArrangementLayer, b: ArrangementLayer): boolean {
-  return a.id === b.id && paramsEqual(a.params, b.params)
-}
-
-/**
- * Re-express a drawing so that `layer` is part of its basis, and drop any other layer the drawing
- * no longer depends on. The picture does not change.
- */
-export function rebase(
-  cells: Cells,
-  basis: readonly ArrangementLayer[],
-  layer: ArrangementLayer,
-): { basis: ArrangementLayer[]; cells: Cells } {
-  if (Object.keys(cells).length === 0) return { basis: [layer], cells: {} }
-
-  let nextBasis = [...basis]
-  let nextCells = cells
-  if (!nextBasis.some((b) => layersEqual(b, layer))) {
-    const wider = [...nextBasis, layer]
-    nextCells = refine(nextCells, nextBasis, wider)
-    nextBasis = wider
-  }
-  for (const entry of [...nextBasis]) {
-    if (layersEqual(entry, layer)) continue
-    const without = nextBasis.filter((b) => !layersEqual(b, entry))
-    const coarser = coarsen(nextCells, nextBasis, without)
-    if (coarser) {
-      nextBasis = without
-      nextCells = coarser
-    }
-  }
-  return { basis: nextBasis, cells: nextCells }
 }
 
 /** Remap ink when the same logical basis topology is rebuilt with new params. */

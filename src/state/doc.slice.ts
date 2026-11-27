@@ -30,6 +30,7 @@ import {
   docWithArrangementGrid,
   docWithArrangementParams,
   docWithSavedUserGrid,
+  docWithoutArrangementGridLayer,
   docWithoutUserGrid,
 } from './arrangement-doc.util.ts'
 import type { State } from './editor.store.ts'
@@ -69,14 +70,16 @@ export interface DocSlice {
   newDoc: () => void
   /** Fresh arrangement (CreateX-style) document; one undoable step */
   newArrangementDoc: (gridId?: string) => void
-  /** Switch the visible arrangement grid (and refine the basis); remaps ink. */
+  /** Switch the visible construction grid; freezes live ink as a plate (no rebase). */
   setArrangementGrid: (gridId: string, params?: GridParams) => void
-  /** Patch params of the visible construction grid; remeshes faces and remaps ink. */
+  /** Patch params of the visible construction grid; remeshes live faces only. */
   setArrangementParams: (patch: GridParams) => void
   /** Bookmark the current grid+params as a named user construction variant. */
   saveArrangementUserGrid: (name: string) => void
   /** Remove a saved user construction variant. */
   deleteArrangementUserGrid: (id: string) => void
+  /** Remove a parked construction-grid layer by grid id. */
+  deleteArrangementGridLayer: (gridId: string) => void
   /** Replace the canvas with converted photo pixels (square grid); one undoable step */
   importPixels: (r: ImportResult) => void
   // layers panel — structure actions mutate the doc's scene tree (undoable)
@@ -301,6 +304,11 @@ export function createDocSlice({ set }: SliceApi): DocSlice {
     deleteArrangementUserGrid: (id) =>
       set((s) => {
         const doc = docWithoutUserGrid(s.doc, id)
+        return doc ? { doc } : {}
+      }),
+    deleteArrangementGridLayer: (gridId) =>
+      set((s) => {
+        const doc = docWithoutArrangementGridLayer(s.doc, gridId)
         return doc ? { doc } : {}
       }),
     importPixels: (r) =>

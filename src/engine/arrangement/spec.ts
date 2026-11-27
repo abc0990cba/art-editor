@@ -13,14 +13,33 @@ export interface UserArrangementGrid {
   params: GridParams
 }
 
+/**
+ * One construction-grid type = one ink layer. Switching grids parks the live buffer here and
+ * restores the target layer — never remeshes across types, never duplicates a type.
+ */
+export interface ArrangementGridLayer {
+  /** Library / recipe grid id — unique key (at most one layer per type). */
+  gridId: string
+  name: string
+  params: GridParams
+  basis: ArrangementLayer[]
+  /** Piece id → palette index (stringified). */
+  cells: Record<number, string>
+}
+
 /** Spec stored on Doc when docKind === 'arrangement'. */
 export interface ArrangementSpec {
-  /** Grid shown on the sheet. */
+  /** Grid shown on the sheet (active layer). */
   gridId: string
   /** Param overrides for the visible grid. */
   params: GridParams
-  /** Grids whose guides cut the drawing; cells address pieces of this overlay. */
+  /** Guides that cut the live paint buffer; cells address pieces of this overlay. */
   basis: ArrangementLayer[]
+  /**
+   * All visited grid types (including the active one after a switch). Inactive layers render under
+   * the live buffer; switching back restores that layer's cells.
+   */
+  gridLayers?: ArrangementGridLayer[]
   /** User-saved construction variants (appear in the library picker). */
   userGrids?: UserArrangementGrid[]
   /**
@@ -124,11 +143,87 @@ export function parseArrangementSpec(raw: unknown): ArrangementSpec | undefined 
   }
   if (basis.length === 0) basis.push(makeLayer(safeGrid, params))
   const userGrids = parseUserGrids(o['userGrids'])
+  const gridLayers =
+    parseGridLayers(o['gridLayers'], safeGrid) ?? migratePlatesToGridLayers(o['plates'], safeGrid)
   return {
     gridId: safeGrid,
     params,
     basis,
+    ...(gridLayers ? { gridLayers } : {}),
     ...(userGrids ? { userGrids } : {}),
     ...(recipes && recipes.length > 0 ? { recipes } : {}),
   }
+}
+
+function parseSparseCells(raw: unknown): Record<number, string> {
+  if (!raw || typeof raw !== 'object') return {}
+  const out: Record<number, string> = {}
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const id = Number(k)
+    if (!Number.isFinite(id) || id < 0) continue
+    if (typeof v === 'string' && v) out[id] = v
+    else if (typeof v === 'number' && v > 0) out[id] = String(v)
+  }
+  return out
+}
+
+function parseBasisList(raw: unknown, fallbackId: string): ArrangementLayer[] {
+  const basis: ArrangementLayer[] = []
+  if (!Array.isArray(raw)) return basis
+  for (const entry of raw) {
+    const layer = parseLayer(entry, fallbackId)
+    if (layer) basis.push(layer)
+  }
+  return basis
+}
+
+function parseGridLayers(raw: unknown, fallbackId: string): ArrangementGridLayer[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const byId = new Map<string, ArrangementGridLayer>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const o = item as Record<string, unknown>
+    const gridId = typeof o['gridId'] === 'string' ? o['gridId'] : ''
+    if (!gridId || !knownGridId(gridId)) continue
+    const basis = parseBasisList(o['basis'], gridId)
+    const params = paramsForGrid(gridId, parseParams(o['params']))
+    const layer: ArrangementGridLayer = {
+      gridId,
+      name: typeof o['name'] === 'string' ? o['name'].slice(0, 48) : gridId,
+      params,
+      basis: basis.length > 0 ? basis : [makeLayer(gridId, params)],
+      cells: parseSparseCells(o['cells']),
+    }
+    byId.set(gridId, layer)
+  }
+  if (byId.size === 0) return undefined
+  // ensure fallback id does not force an empty entry
+  void fallbackId
+  return [...byId.values()]
+}
+
+/** Legacy `plates[]` (pre–one-layer-per-type) → unique gridLayers keyed by basis grid id. */
+function migratePlatesToGridLayers(
+  raw: unknown,
+  fallbackId: string,
+): ArrangementGridLayer[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const byId = new Map<string, ArrangementGridLayer>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const o = item as Record<string, unknown>
+    const basis = parseBasisList(o['basis'], fallbackId)
+    if (basis.length === 0) continue
+    const gridId = basis[0]!.id
+    const params = basis[0]!.params
+    const cells = parseSparseCells(o['cells'])
+    byId.set(gridId, {
+      gridId,
+      name: typeof o['name'] === 'string' ? o['name'].slice(0, 48) : gridId,
+      params,
+      basis,
+      cells,
+    })
+  }
+  return byId.size > 0 ? [...byId.values()] : undefined
 }

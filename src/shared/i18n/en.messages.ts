@@ -187,6 +187,10 @@ export const en = {
   'arrangement.param.count': 'Count',
   'arrangement.param.spokes': 'Spokes',
   'arrangement.param.ringStep': 'Ring spacing',
+  'arrangement.gridLayers': 'Grid layers',
+  'arrangement.gridLayers.hint':
+    'One layer per grid type. Switching grids parks ink and restores that type’s layer.',
+  'arrangement.gridLayers.delete': 'Clear / remove this grid layer',
   'arrangement.guides': 'Guide brightness',
   'arrangement.guides.show': 'Show guides',
   'arrangement.guides.show.desc':

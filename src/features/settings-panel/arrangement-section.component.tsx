@@ -132,6 +132,51 @@ function GuideToneSliders({ gridId }: { gridId: string }) {
   )
 }
 
+function ArrangementGridLayersList({
+  layers,
+  activeId,
+  onSelect,
+  onDelete,
+}: {
+  layers: { gridId: string; name: string }[]
+  activeId: string
+  onSelect: (gridId: string) => void
+  onDelete: (gridId: string) => void
+}) {
+  const { t } = useI18n()
+  if (layers.length === 0) return null
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-muted text-[10px]">{t('arrangement.gridLayers')}</p>
+      <p className="text-muted text-[10px] leading-snug">{t('arrangement.gridLayers.hint')}</p>
+      {layers.map((p) => (
+        <div
+          key={p.gridId}
+          className={`bg-chip text-body flex items-center justify-between gap-2 rounded-md px-2 py-1 text-[10px] ${
+            p.gridId === activeId ? 'ring-fg ring-1' : ''
+          }`}
+        >
+          <button
+            type="button"
+            className="min-w-0 flex-1 truncate text-left"
+            onClick={() => onSelect(p.gridId)}
+          >
+            {p.name}
+          </button>
+          <button
+            type="button"
+            className="text-muted hover:text-body shrink-0 text-[9px]"
+            title={t('arrangement.gridLayers.delete')}
+            onClick={() => onDelete(p.gridId)}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Grid library picker + live param editors for CreateX-style arrangement documents. */
 export function ArrangementSection() {
   const { t } = useI18n()
@@ -140,6 +185,7 @@ export function ArrangementSection() {
   const setArrangementParams = useStore((s) => s.setArrangementParams)
   const saveArrangementUserGrid = useStore((s) => s.saveArrangementUserGrid)
   const deleteArrangementUserGrid = useStore((s) => s.deleteArrangementUserGrid)
+  const deleteArrangementGridLayer = useStore((s) => s.deleteArrangementGridLayer)
   const thumbCols = useStore((s) => s.arrangementThumbCols)
   const setThumbCols = useStore((s) => s.setArrangementThumbCols)
   const [saveName, setSaveName] = useState('')
@@ -149,6 +195,7 @@ export function ArrangementSection() {
   const params = doc.arrangement.params
   const def = gridById(current)
   const userGrids = doc.arrangement.userGrids ?? []
+  const gridLayers = doc.arrangement.gridLayers ?? []
   const gridClass = `grid ${THUMB_GRID[thumbCols]} gap-1.5`
   const strokeW = THUMB_STROKE[thumbCols]
 
@@ -240,6 +287,13 @@ export function ArrangementSection() {
         currentId={current}
         onSelect={(id) => setArrangementGrid(id)}
         thumb={(id) => thumbPath(id)}
+      />
+
+      <ArrangementGridLayersList
+        layers={gridLayers}
+        activeId={current}
+        onSelect={(id) => setArrangementGrid(id)}
+        onDelete={deleteArrangementGridLayer}
       />
 
       <p className="text-body text-[10px] font-medium">{def.name}</p>

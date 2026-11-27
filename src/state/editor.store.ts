@@ -293,6 +293,7 @@ export interface State {
   setArrangementParams: (patch: GridParams) => void
   saveArrangementUserGrid: (name: string) => void
   deleteArrangementUserGrid: (id: string) => void
+  deleteArrangementGridLayer: (gridId: string) => void
   /** Replace the canvas with converted photo pixels (square grid); one undoable step */
   importPixels: (r: ImportResult) => void
   // preset library actions

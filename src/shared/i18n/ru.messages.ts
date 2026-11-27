@@ -191,6 +191,10 @@ export const ru: Dict = {
   'arrangement.param.count': 'Количество',
   'arrangement.param.spokes': 'Лучи',
   'arrangement.param.ringStep': 'Шаг колец',
+  'arrangement.gridLayers': 'Слои сеток',
+  'arrangement.gridLayers.hint':
+    'Один слой на тип сетки. Переключение паркует рисунок и возвращает слой этого типа.',
+  'arrangement.gridLayers.delete': 'Очистить / удалить слой сетки',
   'arrangement.guides': 'Яркость направляющих',
   'arrangement.guides.show': 'Показывать направляющие',
   'arrangement.guides.show.desc':

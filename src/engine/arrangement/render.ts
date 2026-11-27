@@ -6,16 +6,16 @@ import { buildGrid } from './grids.ts'
 import { arrangementFor } from './overlay.ts'
 import { visibleLayer, type ArrangementSpec } from './spec.ts'
 
-/** Per-colour merged outlines of filled basis pieces. */
-export function arrangementBuildGeometry(
-  spec: ArrangementSpec,
-  cells: Uint16Array,
+/** Per-colour merged outlines for one basis + dense or sparse face fills. */
+function geometryForBasis(
+  basis: ArrangementSpec['basis'],
+  faceColor: (faceId: number) => number,
   palette: readonly string[],
 ): StyledPath[] {
-  const arr = arrangementFor(spec.basis)
+  const arr = arrangementFor(basis)
   const byColor = new Map<number, number[]>()
   for (let i = 0; i < arr.faces.length; i++) {
-    const v = cells[i] ?? 0
+    const v = faceColor(i)
     if (v <= 0) continue
     const list = byColor.get(v) ?? []
     list.push(i)
@@ -28,6 +28,35 @@ export function arrangementBuildGeometry(
     const d = arr.merge(ids)
     if (d) paths.push({ d, fill: color })
   }
+  return paths
+}
+
+/**
+ * Inactive grid layers under the live buffer. Each construction-grid type keeps its own basis —
+ * switching types never remeshes across layers.
+ */
+export function arrangementBuildGeometry(
+  spec: ArrangementSpec,
+  cells: Uint16Array,
+  palette: readonly string[],
+): StyledPath[] {
+  const paths: StyledPath[] = []
+  for (const layer of spec.gridLayers ?? []) {
+    if (layer.gridId === spec.gridId) continue
+    paths.push(
+      ...geometryForBasis(
+        layer.basis,
+        (id) => {
+          const raw = layer.cells[id]
+          if (raw === undefined) return 0
+          const n = Number(raw)
+          return Number.isFinite(n) && n > 0 ? n : 0
+        },
+        palette,
+      ),
+    )
+  }
+  paths.push(...geometryForBasis(spec.basis, (id) => cells[id] ?? 0, palette))
   return paths
 }
 

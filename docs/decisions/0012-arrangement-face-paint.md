@@ -24,6 +24,7 @@ behaviour as a first-class mode, while keeping lattice pixel paint unchanged.
 
 ## Consequences
 
-- Switching grids rebases ink across an overlay basis (Gridmark `rebase`).
+- Switching grids is a **layer switch**: one `ArrangementGridLayer` per grid type (park / restore
+  ink, never remesh across types). Returning to a type reopens that same layer.
 - Brush tip size / lattice effects do not apply; pencil and eraser fill whole faces.
 - Dense grids can produce thousands of faces; arrangements are cached per basis for the session.
