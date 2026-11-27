@@ -181,10 +181,10 @@ export function ArrangementRecipeLib({
           initial={author === 'blank' ? null : author}
           onClose={() => setAuthor(null)}
           onSaved={(recipe) => {
-            setName('')
-            refresh()
-            onSelect(recipe.id)
             setAuthor(null)
+            setName('')
+            onSelect(recipe.id)
+            refresh()
           }}
         />
       )}

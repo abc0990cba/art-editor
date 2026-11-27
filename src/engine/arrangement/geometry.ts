@@ -100,6 +100,11 @@ export interface Arrangement {
   locate(x: number, y: number): number
   /** Outline of the union of the given cells, with shared edges removed. */
   merge(ids: Iterable<number>): string
+  /**
+   * Polygonal outline loops of the union (arcs flattened). Used by arrangement style modes (outline
+   * fillets / extrude) that need point lists rather than SVG path data.
+   */
+  mergeLoops(ids: Iterable<number>): { x: number; y: number }[][]
   /** Bounding box of the given cells, or null when the set is empty. */
   bounds(ids: Iterable<number>): [number, number, number, number] | null
 }
@@ -732,7 +737,7 @@ export function buildArrangement(primitives: Primitive[], size = BOARD): Arrange
     return -1
   }
 
-  const merge = (ids: Iterable<number>): string => {
+  const collectRimLoops = (ids: Iterable<number>): number[][] => {
     const inSet = new Uint8Array(faces.length)
     const list: number[] = []
     for (const id of ids) {
@@ -750,7 +755,7 @@ export function buildArrangement(primitives: Primitive[], size = BOARD): Arrange
       return g < 0 || !inSet[g]
     }
     const used = new Set<number>()
-    let d = ''
+    const loops: number[][] = []
     for (const id of list) {
       for (const cyc of faceCycles[id]) {
         for (const start of cyc) {
@@ -766,11 +771,29 @@ export function buildArrangement(primitives: Primitive[], size = BOARD): Arrange
             while (!isRim(n) && guard++ < H * 4) n = next[n ^ 1]
             h = n
           } while (h !== start && guard++ < H * 4)
-          d += outlineOf(loop)
+          if (loop.length >= 3) loops.push(loop)
         }
       }
     }
+    return loops
+  }
+
+  const merge = (ids: Iterable<number>): string => {
+    let d = ''
+    for (const loop of collectRimLoops(ids)) d += outlineOf(loop)
     return d
+  }
+
+  const mergeLoops = (ids: Iterable<number>): { x: number; y: number }[][] => {
+    const rings: { x: number; y: number }[][] = []
+    for (const loop of collectRimLoops(ids)) {
+      const ring: Ring = []
+      for (const h of loop) flatten(h, ring)
+      const pts: { x: number; y: number }[] = []
+      for (let i = 0; i + 1 < ring.length; i += 2) pts.push({ x: ring[i]!, y: ring[i + 1]! })
+      if (pts.length >= 3) rings.push(pts)
+    }
+    return rings
   }
 
   const bounds = (ids: Iterable<number>): [number, number, number, number] | null => {
@@ -801,5 +824,16 @@ export function buildArrangement(primitives: Primitive[], size = BOARD): Arrange
   }
   const defect = used - E + cycles.length - 2 * roots.size
 
-  return { size, faces, guides, vertexCount: V, edgeCount: E, defect, locate, merge, bounds }
+  return {
+    size,
+    faces,
+    guides,
+    vertexCount: V,
+    edgeCount: E,
+    defect,
+    locate,
+    merge,
+    mergeLoops,
+    bounds,
+  }
 }

@@ -400,15 +400,13 @@ export function SettingsPanel({
           </Section>
         )}
 
-        {!isArrangementDoc(doc) && (
-          <StyleSection
-            target={target}
-            doc={doc}
-            selection={selection}
-            clearSelection={clearSelection}
-            setStyleScope={setStyleScope}
-          />
-        )}
+        <StyleSection
+          target={target}
+          doc={doc}
+          selection={selection}
+          clearSelection={clearSelection}
+          setStyleScope={setStyleScope}
+        />
 
         {!isArrangementDoc(doc) && isPlainSquare(doc) && <TextureSection target={target} />}
 

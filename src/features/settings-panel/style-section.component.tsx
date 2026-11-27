@@ -1,5 +1,5 @@
 import { isCurvedShape } from '../../engine/cell-shapes/index.ts'
-import type { Doc } from '../../engine/core/doc.ts'
+import { isArrangementDoc, type Doc } from '../../engine/core/doc.ts'
 import { isPlainSquare } from '../../engine/grids/index.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
 import { CheckRow, Chip, Section, Slider } from '../../shared/ui/index.tsx'
@@ -129,7 +129,7 @@ export function StyleSection({
           </Chip>
         ))}
       </div>
-      {modeView !== 'pixels' && isPlainSquare(doc) && (
+      {((modeView !== 'pixels' && isPlainSquare(doc)) || isArrangementDoc(doc)) && (
         <div className="flex flex-col gap-1">
           <span className="text-muted text-xs">{t('connectivity.label')}</span>
           <div className="flex flex-wrap gap-1.5">
@@ -176,7 +176,10 @@ export function StyleSection({
           />
         </>
       )}
-      {modeView === 'pixels' && (
+      {modeView === 'pixels' && isArrangementDoc(doc) && (
+        <RoundingControls style={styleView} isSquareGrid={false} onApply={applyStyle} />
+      )}
+      {modeView === 'pixels' && !isArrangementDoc(doc) && (
         <>
           <div className="text-muted text-overline font-semibold tracking-wider uppercase">
             {t('style.group.shape')}

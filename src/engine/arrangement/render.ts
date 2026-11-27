@@ -2,36 +2,41 @@
 
 import type { Doc } from '../core/doc.ts'
 import { visibleObjs } from '../core/scene.ts'
-import type { StyledPath } from '../geometry/types.ts'
-import type { Staging } from '../geometry/types.ts'
+import type { Staging, StyledPath } from '../geometry/types.ts'
 import type { GuideRole, Primitive } from './geometry.ts'
 import { arrangementFor, guidesForLayer } from './overlay.ts'
 import { boardSizeOf, visibleLayer, type ArrangementSpec } from './spec.ts'
+import { styleGeometryForFaces } from './style-render.ts'
 
-/** Per-colour merged outlines for one basis + dense or sparse face fills. */
-export function geometryForBasis(
-  basis: ArrangementSpec['basis'],
-  boardSize: number,
+function colorGroups(
+  faceCount: number,
   faceColor: (faceId: number) => number,
-  palette: readonly string[],
-): StyledPath[] {
-  const arr = arrangementFor(basis, boardSize)
+): Map<number, number[]> {
   const byColor = new Map<number, number[]>()
-  for (let i = 0; i < arr.faces.length; i++) {
+  for (let i = 0; i < faceCount; i++) {
     const v = faceColor(i)
     if (v <= 0) continue
     const list = byColor.get(v) ?? []
     list.push(i)
     byColor.set(v, list)
   }
-  const paths: StyledPath[] = []
-  for (const [v, ids] of byColor) {
-    const color = palette[v - 1]
-    if (!color || ids.length === 0) continue
-    const d = arr.merge(ids)
-    if (d) paths.push({ d, fill: color })
-  }
-  return paths
+  return byColor
+}
+
+/** Per-colour styled fills for one basis + dense or sparse face fills. */
+export function geometryForBasis(
+  doc: Doc,
+  basis: ArrangementSpec['basis'],
+  boardSize: number,
+  faceColor: (faceId: number) => number,
+  palette: readonly string[],
+): StyledPath[] {
+  const arr = arrangementFor(basis, boardSize)
+  const groups = colorGroups(arr.faces.length, faceColor)
+  if (groups.size === 0) return []
+  // plain fill when style is identity pixels with no rounding — still go through style path so
+  // radius/size/modes always apply
+  return styleGeometryForFaces(doc, arr, boardSize, groups, palette)
 }
 
 /**
@@ -65,7 +70,7 @@ export function arrangementBuildSceneGeometry(doc: Doc, staging?: Staging): Styl
   const palette = staging?.palette ?? doc.palette
   const layers = doc.layers
   if (!layers || layers.length === 0) {
-    return arrangementBuildGeometry(spec, doc.cells, palette)
+    return arrangementBuildGeometry(doc, spec, doc.cells, palette)
   }
 
   const paths: StyledPath[] = []
@@ -77,9 +82,9 @@ export function arrangementBuildSceneGeometry(doc: Doc, staging?: Staging): Styl
     const bind = layer.arrangement
     const faceCount = Math.max(1, arrangementFor(bind.basis, size).faces.length)
     const buf = layerFaceBuffer(layer, faceCount, staging, inkLayerId)
-    paths.push(...geometryForBasis(bind.basis, size, (id) => buf[id] ?? 0, palette))
+    paths.push(...geometryForBasis(doc, bind.basis, size, (id) => buf[id] ?? 0, palette))
   }
-  if (!drewBinding) return arrangementBuildGeometry(spec, doc.cells, palette)
+  if (!drewBinding) return arrangementBuildGeometry(doc, spec, doc.cells, palette)
   return paths
 }
 
@@ -88,6 +93,7 @@ export function arrangementBuildSceneGeometry(doc: Doc, staging?: Staging): Styl
  * `arrangementBuildSceneGeometry` when scene bindings exist.
  */
 export function arrangementBuildGeometry(
+  doc: Doc,
   spec: ArrangementSpec,
   cells: Uint16Array,
   palette: readonly string[],
@@ -98,6 +104,7 @@ export function arrangementBuildGeometry(
     if (layer.gridId === spec.gridId) continue
     paths.push(
       ...geometryForBasis(
+        doc,
         layer.basis,
         size,
         (id) => {
@@ -110,7 +117,7 @@ export function arrangementBuildGeometry(
       ),
     )
   }
-  paths.push(...geometryForBasis(spec.basis, size, (id) => cells[id] ?? 0, palette))
+  paths.push(...geometryForBasis(doc, spec.basis, size, (id) => cells[id] ?? 0, palette))
   return paths
 }
 

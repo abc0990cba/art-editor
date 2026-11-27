@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { defaultDoc } from '../core/doc.ts'
 import {
   arrangementBufferDims,
   arrangementBuildGeometry,
@@ -20,7 +21,7 @@ import {
   arrangementMapToCells,
 } from './index.ts'
 
-describe('arrangement', () => {
+describe('arrangement basics', () => {
   it('exposes pattern-specific guide tone channels and tags roles', () => {
     clearArrangementCache()
     expect(guideTonesForGrid('square').map((c) => c.role)).toEqual(['track'])
@@ -60,7 +61,9 @@ describe('arrangement', () => {
     expect(dims.paintCount).toBe(dims.cols * dims.rows)
     expect(dims.paintCount).toBeGreaterThan(1)
   })
+})
 
+describe('arrangement paint styles', () => {
   it('merges filled faces into styled paths', () => {
     clearArrangementCache()
     const spec = defaultArrangementSpec('square')
@@ -68,12 +71,132 @@ describe('arrangement', () => {
     const cells = new Uint16Array(dims.paintCount)
     cells[0] = 1
     cells[1] = 1
-    const paths = arrangementBuildGeometry(spec, cells, ['#fff'])
+    const doc = {
+      ...defaultDoc(),
+      docKind: 'arrangement' as const,
+      arrangement: spec,
+      cells,
+      palette: ['#fff'],
+    }
+    const paths = arrangementBuildGeometry(doc, spec, cells, ['#fff'])
     expect(paths.length).toBe(1)
     expect(paths[0]?.fill).toBe('#fff')
     expect(paths[0]?.d.length).toBeGreaterThan(0)
   })
 
+  it('applies outline and rounded pixel styles to painted faces', () => {
+    clearArrangementCache()
+    const spec = defaultArrangementSpec('square')
+    const dims = arrangementBufferDims(spec)
+    const cells = new Uint16Array(dims.paintCount)
+    cells[0] = 1
+    cells[1] = 1
+    const base = {
+      ...defaultDoc(),
+      docKind: 'arrangement' as const,
+      arrangement: spec,
+      cells,
+      palette: ['#abc'],
+    }
+    const plain = arrangementBuildGeometry(base, spec, cells, ['#abc'])
+    const rounded = arrangementBuildGeometry(
+      {
+        ...base,
+        style: { ...base.style, radius: 0.4 },
+      },
+      spec,
+      cells,
+      ['#abc'],
+    )
+    const outlined = arrangementBuildGeometry(
+      {
+        ...base,
+        renderMode: 'outline',
+        style: { ...base.style, convexRadius: 0.35, concaveRadius: 0.2 },
+      },
+      spec,
+      cells,
+      ['#abc'],
+    )
+    expect(plain[0]?.d).not.toEqual(rounded[0]?.d)
+    expect(outlined.length).toBe(1)
+    expect(outlined[0]?.d.length).toBeGreaterThan(0)
+    const blobs = arrangementBuildGeometry({ ...base, renderMode: 'metaball' }, spec, cells, [
+      '#abc',
+    ])
+    expect(blobs.some((p) => p.d.length > 0)).toBe(true)
+    const extruded = arrangementBuildGeometry(
+      {
+        ...base,
+        renderMode: 'extrude',
+        extrude: { ...base.extrude, depth: 2, dx: 1, dy: 1 },
+      },
+      spec,
+      cells,
+      ['#abc'],
+    )
+    expect(extruded.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('joins corner-touching faces under corner and corner-bridge connectivity', () => {
+    clearArrangementCache()
+    const spec = defaultArrangementSpec('square')
+    const dims = arrangementBufferDims(spec)
+    const cells = new Uint16Array(dims.paintCount)
+    // diagonal neighbours on the scaled square mesh (share a vertex, not an edge)
+    const hitA = arrangementHitPieces(spec, 12, 12)
+    const hitB = arrangementHitPieces(spec, 37, 37)
+    expect(hitA).not.toBeNull()
+    expect(hitB).not.toBeNull()
+    const a = hitA!.pieces[0]!
+    const b = hitB!.pieces[0]!
+    expect(a).not.toBe(b)
+    cells[a] = 1
+    cells[b] = 1
+    const base = {
+      ...defaultDoc(),
+      docKind: 'arrangement' as const,
+      arrangement: spec,
+      cells,
+      palette: ['#def'],
+      renderMode: 'outline' as const,
+      style: { ...defaultDoc().style, convexRadius: 0.2, concaveRadius: 0.25 },
+      metaball: { ...defaultDoc().metaball, strength: 8 },
+    }
+    const edge = arrangementBuildGeometry({ ...base, connectivity: 'edge' }, spec, cells, ['#def'])
+    const corner = arrangementBuildGeometry({ ...base, connectivity: 'corner' }, spec, cells, [
+      '#def',
+    ])
+    const bridged = arrangementBuildGeometry(
+      { ...base, connectivity: 'corner-bridge' },
+      spec,
+      cells,
+      ['#def'],
+    )
+    expect(edge[0]?.d.length).toBeGreaterThan(0)
+    expect(corner[0]?.d.length).toBeGreaterThan(0)
+    expect(bridged[0]?.d.length).toBeGreaterThan(0)
+    expect(edge[0]?.d).not.toEqual(corner[0]?.d)
+    expect(corner[0]?.d).not.toEqual(bridged[0]?.d)
+    const mbEdge = arrangementBuildGeometry(
+      { ...base, renderMode: 'metaball', connectivity: 'edge' },
+      spec,
+      cells,
+      ['#def'],
+    )
+    const mbCorner = arrangementBuildGeometry(
+      { ...base, renderMode: 'metaball', connectivity: 'corner' },
+      spec,
+      cells,
+      ['#def'],
+    )
+    expect(mbEdge.some((p) => p.d.length > 0)).toBe(true)
+    expect(mbCorner.some((p) => p.d.length > 0)).toBe(true)
+    expect(mbEdge[0]?.d).not.toEqual(mbCorner[0]?.d)
+  })
+})
+
+describe('arrangement grid params', () => {
   it('accepts step and corner params for circles-in-squares', () => {
     clearArrangementCache()
     const fine = buildGrid('circles-in-squares', {

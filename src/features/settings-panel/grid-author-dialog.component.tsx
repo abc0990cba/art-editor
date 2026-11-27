@@ -24,15 +24,18 @@ import { GridAuthorInspector } from './grid-author-inspector.component.tsx'
 import { GridAuthorOps } from './grid-author-ops.component.tsx'
 import { GridAuthorPreview } from './grid-author-preview.component.tsx'
 
-async function persistRecipe(recipe: GridRecipe): Promise<void> {
+/** Register immediately; IndexedDB persistence is best-effort and must not block the UI. */
+function persistRecipe(recipe: GridRecipe): void {
   upsertRecipe(recipe)
   const now = Date.now()
-  await saveConstructionGrid({
+  void saveConstructionGrid({
     id: recipe.id,
     name: recipe.name,
     createdAt: now,
     updatedAt: now,
     recipe,
+  }).catch(() => {
+    /* registry already has the grid; library reload can retry later */
   })
 }
 
@@ -114,6 +117,7 @@ export function GridAuthorDialog({
   const setArrangementGrid = useStore((s) => s.setArrangementGrid)
   const requestFit = useStore((s) => s.requestFit)
   const stack = useAuthorStack(initial)
+  const [open, setOpen] = useState(true)
   const [busy, setBusy] = useState(false)
 
   const previewLayers = useMemo(() => {
@@ -130,15 +134,21 @@ export function GridAuthorDialog({
       ? stack.recipe.layers[stack.selected]!
       : null
 
-  const save = async () => {
+  const dismiss = () => {
+    setOpen(false)
+    onClose()
+  }
+
+  const save = () => {
     if (stack.recipe.layers.length === 0 || busy) return
     setBusy(true)
+    const name = stack.recipe.name.trim().slice(0, 48) || 'Custom grid'
+    const toSave: GridRecipe = { ...stack.recipe, name }
     try {
-      const name = stack.recipe.name.trim().slice(0, 48) || 'Custom grid'
-      const toSave: GridRecipe = { ...stack.recipe, name }
-      await persistRecipe(toSave)
+      persistRecipe(toSave)
       setArrangementGrid(toSave.id, recipeDefaults(toSave))
       requestFit()
+      setOpen(false)
       onSaved(toSave)
       onClose()
     } catch {
@@ -148,9 +158,9 @@ export function GridAuthorDialog({
 
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose()
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) dismiss()
       }}
     >
       <DialogContent
@@ -162,7 +172,7 @@ export function GridAuthorDialog({
             {t('arrangement.author.title')}
           </DialogTitle>
           <Tooltip label={t('dialog.close')}>
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onClose}>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={dismiss}>
               ×
             </Button>
           </Tooltip>
@@ -188,10 +198,10 @@ export function GridAuthorDialog({
           </div>
         </div>
         <div className="flex flex-wrap justify-end gap-1">
-          <Chip disabled={busy} onClick={onClose}>
+          <Chip disabled={busy} onClick={dismiss}>
             {t('projects.cancel')}
           </Chip>
-          <Chip disabled={busy || stack.recipe.layers.length === 0} onClick={() => void save()}>
+          <Chip disabled={busy || stack.recipe.layers.length === 0} onClick={save}>
             {t('arrangement.author.save')}
           </Chip>
         </div>

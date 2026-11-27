@@ -442,7 +442,8 @@ export function deserializeInternal(data: unknown): Doc {
     links,
     palette: palette.length > 0 ? palette : base.palette,
     style: normalizeStyle(st, base.style),
-    renderMode: lockedKind ? 'pixels' : renderMode,
+    // arrangement keeps lattice render modes (outline/metaball/extrude) for face styling
+    renderMode,
     connectivity,
     metaball: normalizeMetaball(mb, base.metaball),
     texture: deserializeTexture(d['texture'], base.texture),

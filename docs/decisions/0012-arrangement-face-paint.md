@@ -29,5 +29,9 @@ behaviour as a first-class mode, while keeping lattice pixel paint unchanged.
   never mixes grid types. Clear canvas resets to a single empty layer.
 - Project `boardSize` (default 400) is shared by every grid layer; library guides are authored on
   the reference 240 plate and scaled onto the project canvas.
-- Brush tip size / lattice effects do not apply; pencil and eraser fill whole faces.
+- Brush tip size does not apply; pencil and eraser fill whole faces.
+- Paint styles act on the **boundary of the painted region** (union silhouette of faces), not as
+  per-face pixel chips: solid fill with `style.radius` rounding, outline convex/concave fillets,
+  metaball/contour kernels along the rim, and silhouette extrude. Edge · corner · corner-bridge
+  connectivity joins vertex-touching faces into one silhouette.
 - Dense grids can produce thousands of faces; arrangements are cached per basis for the session.
