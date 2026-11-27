@@ -3,21 +3,17 @@ import { useMemo } from 'react'
 import type { ArrangementSpec } from '../../engine/arrangement/index.ts'
 import type { Doc } from '../../engine/core/doc.ts'
 import type { Grid } from '../../engine/grids/index.ts'
-import type { ModularGrid } from '../../engine/modular/index.ts'
 import { diffusionContourPath } from './diffusion-guides.util.ts'
 import {
   arrangementGridLinePaths,
   cellPolygonOverlayPath,
-  modularOverlayPath,
   squareGridLines,
 } from './grid-overlay.util.ts'
 
-/** Cached grid / arrangement / modular overlay paths for the stage paint pipeline. */
+/** Cached grid / arrangement overlay paths for the stage paint pipeline. */
 export function useStageGridPaths(opts: {
   arrangement: boolean
   arrangementSpec: ArrangementSpec | null
-  modular: boolean
-  modularGrid: ModularGrid | null
   isSquare: boolean
   grid: Grid
   doc: Doc
@@ -35,8 +31,6 @@ export function useStageGridPaths(opts: {
   const {
     arrangement,
     arrangementSpec,
-    modular,
-    modularGrid,
     isSquare,
     grid,
     doc,
@@ -49,9 +43,8 @@ export function useStageGridPaths(opts: {
   const showDiffusion = showDiffusionGuides && doc.renderMode === 'metaball'
   const gridOverlayPath = useMemo(() => {
     if (arrangement) return null
-    if (modular && modularGrid) return modularOverlayPath(modularGrid)
     return isSquare ? null : cellPolygonOverlayPath(grid)
-  }, [arrangement, modular, modularGrid, isSquare, grid])
+  }, [arrangement, isSquare, grid])
   const gridLinePaths = useMemo(() => {
     if (arrangement && arrangementSpec) return arrangementGridLinePaths(arrangementSpec)
     if (!isSquare) return null

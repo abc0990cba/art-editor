@@ -1,8 +1,10 @@
 # ADR-0011 — Modular documents as a separate doc kind
 
-- Status: accepted
+- Status: superseded — the modular canvas mode was removed (2026-11); `docKind` is now
+  `'lattice' | 'arrangement'`. Legacy `docKind: 'modular'` files migrate to a square lattice
+  in `engine/core/project-parse.ts`. Kept for history only.
 - Date: 2026-11-27
-- Related: OpenSpec change `add-modular-grids`; module doc `modular-grids.md`
+- Related: OpenSpec change `add-modular-grids` (historical); ADR-0012 (arrangement mode)
 
 ## Context
 

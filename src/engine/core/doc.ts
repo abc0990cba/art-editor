@@ -10,19 +10,13 @@ import { DEFAULT_SHAPE_PARAMS, type CellShapeId, type ShapeParams } from '../cel
 import { CLASSIC_12 } from '../color'
 import type { ScreenLattice } from '../dither/screen-engine.ts'
 import { docSize, type GridType } from '../grids'
-import {
-  defaultModularSquareSpec,
-  modularBufferDims,
-  modularExtent,
-  type ModularSquareSpec,
-} from '../modular/index.ts'
 import { DEFAULT_FIELD, type FieldSettings } from './field.ts'
 import { DEFAULT_INLAY, type InlaySettings } from './inlay.ts'
 import type { SceneLayer } from './scene'
 import { DEFAULT_STROKE, type StrokeSettings } from './stroke.ts'
 
-export type { ArrangementSpec, ModularSquareSpec }
-export type DocKind = 'lattice' | 'modular' | 'arrangement'
+export type { ArrangementSpec }
+export type DocKind = 'lattice' | 'arrangement'
 
 export { elementFromDoc, sameElementStyle, withStyleScope } from './doc-style.ts'
 export { STAGE_THEMES, type StageTheme } from './stage-themes.ts'
@@ -248,12 +242,10 @@ export type Connectivity = 'edge' | 'corner' | 'corner-bridge'
 /** Colors of the canvas stage that follow the editor theme. */
 export interface Doc {
   /**
-   * Document address space: lattice (default / legacy) uses GridType; modular uses track slots.
+   * Document address space: lattice (default / legacy) uses GridType; arrangement uses faces.
    * Absent/`undefined` means lattice for backward-compatible project JSON.
    */
   docKind?: DocKind
-  /** Present when docKind === 'modular'; ignored for lattice docs */
-  modular?: ModularSquareSpec
   /** Present when docKind === 'arrangement'; CreateX-style face paint */
   arrangement?: ArrangementSpec
   gridType: GridType
@@ -299,11 +291,6 @@ export interface Doc {
   /** Canvas background: hex color or '' for transparent */
   bg: string
   connectorWidth: number
-}
-
-/** True when the document paints modular track slots rather than a lattice. */
-export function isModularDoc(doc: Pick<Doc, 'docKind'>): boolean {
-  return doc.docKind === 'modular'
 }
 
 /** True when the document paints arrangement faces (CreateX-style). */
@@ -376,10 +363,7 @@ export function bufferHeight(doc: Pick<Doc, 'rows' | 'sub'>): number {
 
 /** Canvas extent of the document grid (doc units), rotation-aware (turned rect bounding box). */
 export function docExtent(
-  doc: Pick<
-    Doc,
-    'gridType' | 'cols' | 'rows' | 'gridRotation' | 'docKind' | 'modular' | 'arrangement'
-  >,
+  doc: Pick<Doc, 'gridType' | 'cols' | 'rows' | 'gridRotation' | 'docKind' | 'arrangement'>,
 ): {
   w: number
   h: number
@@ -388,7 +372,6 @@ export function docExtent(
     const e = arrangementExtent()
     return { w: e.width, h: e.height }
   }
-  if (doc.docKind === 'modular' && doc.modular) return modularExtent(doc.modular)
   return docSize(doc.gridType, doc.cols, doc.rows, doc.gridRotation ?? 0)
 }
 
@@ -480,24 +463,6 @@ export function defaultDoc(): Doc {
     fuseObjects: true,
     bg: '',
     connectorWidth: 0.34,
-  }
-}
-
-/** Fresh modularSquare document: buffer = all track×track slots (wide + gutter). */
-export function defaultModularDoc(slotCols = 8, slotRows = 8): Doc {
-  const modular = defaultModularSquareSpec(slotCols, slotRows)
-  const dims = modularBufferDims(modular)
-  const base = defaultDoc()
-  return {
-    ...base,
-    docKind: 'modular',
-    modular,
-    cols: dims.cols,
-    rows: dims.rows,
-    sub: 1,
-    gridType: 'square',
-    cells: new Uint16Array(dims.paintCount),
-    renderMode: 'pixels',
   }
 }
 

@@ -20,7 +20,6 @@ in the folder carry short, prefix-free names because the folder already provides
 | [`color/`](../../src/engine/color/) | RGB/HSV/CMYK conversions, tone scales, palette presets + import/export | [`index.ts`](../../src/engine/color/index.ts), [`color.ts`](../../src/engine/color/color.ts) |
 | [`cell-shapes/`](../../src/engine/cell-shapes/) | Registry of ~28 cell forms (square/dot/star/gear…), unit polygons, hit-testing, SVG fragments per placed cell | [`index.ts`](../../src/engine/cell-shapes/index.ts) |
 | [`grids/`](../../src/engine/grids/) | Grid catalog (square/hex/triangle/radial/diamond/iso/brick…), lattice builders, rotated/polar projections, per-grid cell geometry | [`index.ts`](../../src/engine/grids/index.ts) |
-| [`modular/`](../../src/engine/modular/) | Modular track/slot documents (`modularSquare`): DSL tracks, slots, module paths, hard union | [`index.ts`](../../src/engine/modular/index.ts) |
 | [`shapes/`](../../src/engine/shapes/) | Vector shape tool: 22 parametric generators, rasterization to cells, even-odd fill classification | [`index.ts`](../../src/engine/shapes/index.ts), [`fill.ts`](../../src/engine/shapes/fill.ts) |
 | [`curves/`](../../src/engine/curves/) | Editable Bézier paths for the pen tool: anchor/handle model, adaptive flattening, editing ops, simplification, cell rasterization | [`index.ts`](../../src/engine/curves/index.ts), [`raster.ts`](../../src/engine/curves/raster.ts) |
 | [`paint/`](../../src/engine/paint/) | Brush tips and flood fill/region extraction | [`brush.ts`](../../src/engine/paint/brush.ts), [`floodfill.ts`](../../src/engine/paint/floodfill.ts) |
@@ -77,15 +76,11 @@ graph TD
     effects --> dither
     tex --> dither
     tex --> cellshapes
-    modular[modular]
     geom --> core
     geom --> cellshapes
     geom --> grids
-    geom --> modular
     geom --> tex
     geom --> nodes
-    modular --> geometryTypes[geometry/types]
-    core --> modular
     glyph --> dither
     glyph --> cellshapes
     imp --> glyph
@@ -123,7 +118,6 @@ Known quirks (documented, not yet fixed):
 | Render pipeline | [geometry](../modules/geometry.md) + [render-pipeline](render-pipeline.md) | [`geometry/index.ts`](../../src/engine/geometry/index.ts) — `buildGeometry` |
 | Canvas surface | [canvas-stage](../modules/canvas-stage.md) | `features/canvas/` (UI side of the pipeline) |
 | Grids & cell forms | [grids](../modules/grids.md) | [`grids/index.ts`](../../src/engine/grids/index.ts) |
-| Modular track/slot docs | [modular-grids](../modules/modular-grids.md) | [`modular/index.ts`](../../src/engine/modular/index.ts) |
 | Shape tool | [shapes](../modules/shapes.md) | [`shapes/index.ts`](../../src/engine/shapes/index.ts) |
 | Pen tool (Bézier paths) | [curves](../modules/curves.md) | [`curves/index.ts`](../../src/engine/curves/index.ts) |
 | Brush & flood fill | [paint-tools](../modules/paint-tools.md) | [`paint/brush.ts`](../../src/engine/paint/brush.ts) |

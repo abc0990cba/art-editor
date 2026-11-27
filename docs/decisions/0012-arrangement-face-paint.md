@@ -14,13 +14,13 @@ behaviour as a first-class mode, while keeping lattice pixel paint unchanged.
 
 ## Decision
 
-- Add `docKind: 'arrangement'` beside `lattice` and `modular`.
+- Add `docKind: 'arrangement'` beside `lattice` (modular mode was later removed, see ADR-0011).
 - Vendor Gridmark’s planar-arrangement engine (`geometry` / `grids` / `overlay`) under
   `src/engine/arrangement/` (MIT, see `NOTICE`).
 - Paint buffer indexes **basis faces** (palette indices). Hover/hit use the visible grid’s cell;
   stamping fills every basis piece under that cell.
 - Board extent is fixed at 240×240 doc units. Grid library lives in the canvas settings panel.
-- Lattice and modular modes stay as they are.
+- Lattice mode stays as it is.
 
 ## Consequences
 

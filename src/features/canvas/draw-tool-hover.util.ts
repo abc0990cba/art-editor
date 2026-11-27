@@ -7,7 +7,6 @@
 import type { StageTheme, SymmetryState } from '../../engine/core/doc.ts'
 import { symmetryPoints } from '../../engine/effects/symmetry.ts'
 import type { Grid } from '../../engine/grids/index.ts'
-import { framePath, modulePath, type ModularGrid } from '../../engine/modular/index.ts'
 import { brushAnchor } from '../../engine/paint/brush.ts'
 import { isShapeTool } from '../../engine/shapes/index.ts'
 import type { Tool } from '../../state/editor.store.ts'
@@ -22,8 +21,6 @@ export interface ToolHoverDraw {
   brushSize: number
   brushSnap: boolean
   isSquare: boolean
-  /** When set, hover paints modular inner module or outer frame under the pointer. */
-  modularGrid: ModularGrid | null
   /** Construction grids: SVG path of the hovered face (already includes symmetry copies). */
   arrangementFacePath: string | null
   grid: Grid
@@ -41,17 +38,6 @@ export interface ToolHoverDraw {
   theme: StageTheme
 }
 
-function addModularPaint(into: Path2D, grid: ModularGrid, idx: number): void {
-  const face = idx % grid.count
-  const slot = grid.box(face)
-  if (!slot) return
-  const d =
-    idx >= grid.count
-      ? framePath(slot, grid.spec.module, grid.insetRef)
-      : modulePath(slot, grid.spec.module, grid.insetRef)
-  into.addPath(new Path2D(d))
-}
-
 /** Footprint of the single-cell tools: fill (or its selection re-fill region) and connector. */
 function singleCellFoot(d: ToolHoverDraw, foot: Path2D, ghosts: Path2D): boolean {
   let hasGhosts = false
@@ -61,8 +47,7 @@ function singleCellFoot(d: ToolHoverDraw, foot: Path2D, ghosts: Path2D): boolean
     return false
   }
   const cellRects = (idx: number, into: Path2D) => {
-    if (d.modularGrid) addModularPaint(into, d.modularGrid, idx)
-    else if (d.isSquare) {
+    if (d.isSquare) {
       const gx = idx % d.bw
       const gy = Math.floor(idx / d.bw)
       into.rect(gx / d.sub, gy / d.sub, 1 / d.sub, 1 / d.sub)
@@ -116,48 +101,6 @@ function squareTipFoot(d: ToolHoverDraw, foot: Path2D, ghosts: Path2D): boolean 
       if (oi === 0) foot.rect(x / d.sub, y / d.sub, 1 / d.sub, 1 / d.sub)
       else {
         ghosts.rect(x / d.sub, y / d.sub, 1 / d.sub, 1 / d.sub)
-        hasGhosts = true
-      }
-    }
-  })
-  return hasGhosts
-}
-
-/**
- * Modular brush hover: tip in face space without lattice block-snap; draws the inner module or
- * outer frame for the region under the cursor.
- */
-function modularTipFoot(d: ToolHoverDraw, foot: Path2D, ghosts: Path2D): boolean {
-  const grid = d.modularGrid!
-  const faceCount = grid.count
-  const regionBase = d.hoverIdx >= faceCount ? faceCount : 0
-  const face = d.hoverIdx % faceCount
-  const bx = face % d.bw
-  const by = Math.floor(face / d.bw)
-  const [ax, ay] = d.brushSnap ? [bx, by] : brushAnchor(bx, by, d.brushSize, false)
-  const orbit =
-    d.symmetry.mode === 'none'
-      ? [[ax, ay]]
-      : symmetryPoints(
-          ax,
-          ay,
-          d.bw,
-          d.bh,
-          d.symmetry.mode,
-          d.symmetry.n,
-          d.symmetry.cell,
-          d.radialOpts,
-        )
-  let hasGhosts = false
-  orbit.forEach(([ox, oy], oi) => {
-    for (const [dx, dy] of d.tipOffsets) {
-      const x = ox + dx
-      const y = oy + dy
-      if (x < 0 || y < 0 || x >= d.bw || y >= d.bh) continue
-      const idx = regionBase + y * d.bw + x
-      if (oi === 0) addModularPaint(foot, grid, idx)
-      else {
-        addModularPaint(ghosts, grid, idx)
         hasGhosts = true
       }
     }
@@ -229,11 +172,9 @@ export function drawToolHover(d: ToolHoverDraw): void {
   const singleCell = d.tool === 'fill' || d.tool === 'connector' || Boolean(d.arrangementFacePath)
   const hasGhosts = singleCell
     ? singleCellFoot(d, foot, ghosts)
-    : d.modularGrid
-      ? modularTipFoot(d, foot, ghosts)
-      : d.isSquare
-        ? squareTipFoot(d, foot, ghosts)
-        : blobFoot(d, foot, ghosts)
+    : d.isSquare
+      ? squareTipFoot(d, foot, ghosts)
+      : blobFoot(d, foot, ghosts)
   paintGhosts(d, ghosts, hasGhosts)
   paintFoot(d, foot)
 }

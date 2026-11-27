@@ -162,8 +162,7 @@ export const en = {
   'project.apply': 'Apply',
   'project.size': 'Canvas size',
   'project.grid': 'Grid type',
-  'project.canvasKind.lattice': 'Lattice',
-  'project.canvasKind.modular': 'Modular',
+  'project.canvasKind.lattice': 'Pixel grid',
   'project.canvasKind.arrangement': 'Construction grids',
   'arrangement.section': 'Construction grids',
   'arrangement.hint':
@@ -189,6 +188,9 @@ export const en = {
   'arrangement.param.spokes': 'Spokes',
   'arrangement.param.ringStep': 'Ring spacing',
   'arrangement.guides': 'Guide brightness',
+  'arrangement.guides.show': 'Show guides',
+  'arrangement.guides.show.desc':
+    'Draw the construction guides for this grid. Brightness knobs apply only while guides are on.',
   'arrangement.guides.tracks': 'Track lines',
   'arrangement.guides.corners': 'Corner circles',
   'arrangement.guides.centers': 'Inner square',
@@ -209,16 +211,6 @@ export const en = {
   'arrangement.cloneTemplate': 'Create from',
   'arrangement.exportPack': 'Export pack JSON',
   'arrangement.importPack': 'Import pack JSON',
-  'modular.section': 'Modular grid',
-  'modular.slotCols': 'Wide columns',
-  'modular.slotRows': 'Wide rows',
-  'modular.wide': 'Wide track',
-  'modular.gutter': 'Gutter track',
-  'modular.syncAxes': 'Sync row pattern to columns',
-  'modular.cornerRadius': 'Module corner radius',
-  'modular.inset': 'Module inset',
-  'modular.dsl.desc':
-    'Number, comma list, or safe DSL (i, n, W, g; sin/cos/lerp/min/max; ternary).',
   'num.scrub':
     'Drag left/right to change; click to type an exact value; Shift for finer steps; ↑/↓ and wheel to step',
 

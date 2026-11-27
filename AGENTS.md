@@ -71,8 +71,8 @@ src/
   features/  # vertical UI modules: canvas, tools, nodes-editor, layers,
              # settings-panel, glyph-editor, projects, export, import
   engine/    # pure domain (no React!), grouped into domain folders — one folder per meaning:
-             # core/ (doc, scene, project IO), color/, cell-shapes/, grids/, modular/
-             # (track/slot docs), shapes/, paint/, effects/, geometry/ (render pipeline),
+             # core/ (doc, scene, project IO), color/, cell-shapes/, grids/,
+             # arrangement/ (construction grids), shapes/, paint/, effects/, geometry/ (render pipeline),
              # texture/ (+ fill patterns), dither/, glyph/, import/, output/, presets/,
              # demos/, nodes/, gradient/, trace/
              # each family's facade is <domain>/index.ts; docs/architecture/engine-map.md is the index

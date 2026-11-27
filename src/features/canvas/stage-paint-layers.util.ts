@@ -12,13 +12,15 @@ import { buildLayer, pathId, type StagePaintParams } from './stage-paint.util.ts
 
 /** Grid-on / diffusion-on gates for the baked grid layer (zoom thresholds included). */
 function gridVisibility(p: StagePaintParams): { gridOn: boolean; diffusionOn: boolean } {
-  // Lattice docs: 4 screen px per doc unit. Modular/arrangement tracks are tens of units wide —
+  // Lattice docs: 4 screen px per doc unit. Arrangement tracks are tens of units wide —
   // show the overlay once a typical wide track is at least ~4 px on screen (fit zoom is often < 2).
-  const coarse = p.doc.docKind === 'modular' || p.doc.docKind === 'arrangement'
+  const coarse = p.doc.docKind === 'arrangement'
   const minGridZoom = coarse ? 4 / 48 : 4
   const minDiffZoom = coarse ? 2 / 48 : 2
+  // Per-pattern construction-grid toggle (Guide brightness section) hides guides entirely
+  const guidesHidden = p.doc.docKind === 'arrangement' && p.arrangementGuideTone?.visible === false
   return {
-    gridOn: p.showGrid && p.view.zoom >= minGridZoom,
+    gridOn: p.showGrid && !guidesHidden && p.view.zoom >= minGridZoom,
     diffusionOn: p.showDiffusion && p.view.zoom >= minDiffZoom && p.contourPath != null,
   }
 }
@@ -52,11 +54,7 @@ export function ensureBackground(
   size: { dpr: number; w: number; h: number },
 ): void {
   const d = p.doc
-  const modKey =
-    d.docKind === 'modular' && d.modular
-      ? `|mod:${d.modular.slotCols}x${d.modular.slotRows}:${d.modular.colPattern.wide}/${d.modular.colPattern.gutter}`
-      : ''
-  const bgKey = `${viewKeyOf(p, size)}|${p.resolvedTheme}|${d.bg ?? ''}|${d.gridType}|${d.cols}|${d.rows}|${d.gridRotation ?? 0}${modKey}`
+  const bgKey = `${viewKeyOf(p, size)}|${p.resolvedTheme}|${d.bg ?? ''}|${d.gridType}|${d.cols}|${d.rows}|${d.gridRotation ?? 0}`
   if (p.state.bg && p.state.bgKey === bgKey) return
   p.state.bgKey = bgKey
   p.state.bg ??= document.createElement('canvas')
@@ -85,7 +83,9 @@ export function ensureBackground(
 export function ensureGrid(p: StagePaintParams, size: { dpr: number; w: number; h: number }): void {
   const { gridOn, diffusionOn } = gridVisibility(p)
   const tone = p.arrangementGuideTone
-  const toneKey = tone ? `|t${tone.tracks}|c${tone.corners}|n${tone.centers}` : ''
+  const toneKey = tone
+    ? `|t${tone.tracks}|c${tone.corners}|n${tone.centers}|v${tone.visible === false ? 0 : 1}`
+    : ''
   const gridKey = `${viewKeyOf(p, size)}|${p.resolvedTheme}|${gridOn ? 1 : 0}${diffusionOn ? 1 : 0}|${pathId(p.gridLinePaths)}|${pathId(p.gridOverlayPath)}|${pathId(p.contourPath)}${toneKey}`
   if (p.state.gridKey === gridKey) return
   p.state.gridKey = gridKey

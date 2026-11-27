@@ -1,4 +1,4 @@
-import { isArrangementDoc, isModularDoc } from '../../engine/core/doc.ts'
+import { isArrangementDoc } from '../../engine/core/doc.ts'
 import { isPlainSquare } from '../../engine/grids/index.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
 import { CheckRow, Chip, ColorInput, Section, Slider } from '../../shared/ui/index.tsx'
@@ -9,7 +9,6 @@ import { useStore } from '../../state/editor.store.ts'
 export function CanvasSection() {
   const { t } = useI18n()
   const doc = useStore((s) => s.doc)
-  const modular = isModularDoc(doc)
   const arrangement = isArrangementDoc(doc)
   const setRadialEven = useStore((s) => s.setRadialEven)
   const fillScope = useStore((s) => s.fillScope)
@@ -27,7 +26,7 @@ export function CanvasSection() {
 
   return (
     <Section title={t('panel.canvas')} icon="canvas">
-      {!arrangement && !modular && doc.gridType === 'radial' && (
+      {!arrangement && doc.gridType === 'radial' && (
         <>
           <CheckRow
             label={t('grid.evenCells')}
@@ -52,7 +51,7 @@ export function CanvasSection() {
           </div>
         </>
       )}
-      {!arrangement && !modular && isPlainSquare(doc) && (
+      {!arrangement && isPlainSquare(doc) && (
         <>
           <div className="text-body flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
             <span>{t('fill.scope')}</span>

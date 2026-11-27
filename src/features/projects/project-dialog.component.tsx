@@ -7,7 +7,6 @@ import { Dialog, DialogContent, DialogTitle } from '../../shared/ui/shadcn/dialo
 import { Tooltip } from '../../shared/ui/tooltip.component.tsx'
 import { useStore } from '../../state/editor.store.ts'
 import { LatticeSetupFields } from './lattice-setup-fields.component.tsx'
-import { ModularSetupFields } from './modular-setup-fields.component.tsx'
 import { useProjectDialogForm } from './use-project-dialog-form.hook.ts'
 
 /** Labeled field row: caption above the control; captions grow with the mobile type scale. */
@@ -96,7 +95,7 @@ export function ProjectDialog({
         {scope !== 'name' && (
           <>
             <div className="flex flex-wrap gap-1">
-              {(['lattice', 'modular', 'arrangement'] as const).map((k) => (
+              {(['lattice', 'arrangement'] as const).map((k) => (
                 <Chip key={k} active={form.kind === k} onClick={() => form.setKind(k)}>
                   {t(`project.canvasKind.${k}`)}
                 </Chip>
@@ -114,23 +113,6 @@ export function ProjectDialog({
                 onGridType={form.setGridTypeLocal}
                 onEven={form.setEven}
                 onRotation={form.setRotation}
-              />
-            ) : form.kind === 'modular' ? (
-              <ModularSetupFields
-                slotCols={form.slotCols}
-                slotRows={form.slotRows}
-                wide={form.wide}
-                gutter={form.gutter}
-                syncAxes={form.syncAxes}
-                cornerRadius={form.cornerRadius}
-                inset={form.inset}
-                onSlotCols={form.setSlotCols}
-                onSlotRows={form.setSlotRows}
-                onWide={form.setWide}
-                onGutter={form.setGutter}
-                onSyncAxes={form.setSyncAxes}
-                onCornerRadius={form.setCornerRadius}
-                onInset={form.setInset}
               />
             ) : (
               <p className="text-muted text-xs leading-snug">{t('arrangement.createHint')}</p>

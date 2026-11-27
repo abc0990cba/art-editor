@@ -256,10 +256,6 @@ interface Composite {
 const compositeCache = new WeakMap<SceneLayer[], Composite>()
 
 function compositeLength(doc: Doc): number {
-  if (doc.docKind === 'modular' && doc.modular) {
-    // buffer is the full track×track matrix (cols/rows already synced to it)
-    return Math.max(doc.cols * doc.rows, 1)
-  }
   if (doc.docKind === 'arrangement') {
     return Math.max(doc.cols * doc.rows, 1)
   }
@@ -351,11 +347,7 @@ export function syncDoc(doc: Doc): Doc {
   // the base palette fingerprint is part of the key: graph colors resolve against it,
   // so a palette edit must rebuild the derived palette and re-evaluate the graphs;
   // rotation/even-ness feed the grid the transform nodes evaluate against
-  const modularKey =
-    doc.docKind === 'modular' && doc.modular
-      ? `|mod:${doc.modular.slotCols}x${doc.modular.slotRows}:${doc.modular.colPattern.wide}/${doc.modular.colPattern.gutter}:${doc.modular.module.cornerRadius}:${doc.modular.module.inset}`
-      : ''
-  const dims = `${doc.gridType}|${doc.cols}|${doc.rows}|${doc.sub}|${doc.gridRotation ?? 0}|${doc.radialEven ? 'e' : 'u'}|${doc.palette.join(',')}${modularKey}`
+  const dims = `${doc.gridType}|${doc.cols}|${doc.rows}|${doc.sub}|${doc.gridRotation ?? 0}|${doc.radialEven ? 'e' : 'u'}|${doc.palette.join(',')}`
   let cached = compositeCache.get(layers)
   if (!cached || cached.dims !== dims) {
     cached = buildComposite(doc, dims)

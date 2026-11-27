@@ -64,11 +64,11 @@ export interface Grid {
  * Square lattice in its canonical orientation. Square-buffer pipelines (selection moves,
  * transforms, texture effects, connectivity, brush tips, repeat symmetry) index the flat cols×rows
  * buffer directly and apply only to it; a rotated square renders and paints through the generic
- * lattice paths like every other grid. Modular docs keep `gridType: 'square'` for IO defaults but
- * paint in track-slot world space — they are never plain-square for preview/effect fast paths.
+ * lattice paths like every other grid. Arrangement docs keep `gridType: 'square'` for IO defaults
+ * but paint in face world space — they are never plain-square for preview/effect fast paths.
  */
 export function isPlainSquare(doc: Pick<Doc, 'gridType' | 'gridRotation' | 'docKind'>): boolean {
-  if (doc.docKind === 'modular' || doc.docKind === 'arrangement') return false
+  if (doc.docKind === 'arrangement') return false
   return doc.gridType === 'square' && (doc.gridRotation ?? 0) % 360 === 0
 }
 

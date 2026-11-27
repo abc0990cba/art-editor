@@ -1,21 +1,19 @@
 import { arrangementExtent } from '../arrangement/index.ts'
 import type { Doc } from '../core/doc.ts'
 import type { Pt } from '../geometry/marching-squares.ts'
-import { modularExtent } from '../modular/index.ts'
 import { makeGrid } from './lattice.ts'
 
 /**
  * Drawable coverage of a document's canvas plate: the region where lattice cells can exist. Most
  * lattices tile their plate exactly, but the radial grid is a disc inscribed in its square plate
  * and a rotated grid spans the turned rect — both leave plate corners (or a margin ring) where
- * `cellAt` finds no cell. Modular docs use the track-sum world size (not cols×rows). Background
- * fills, exports and metaball field clamps share this module so nothing renders outside the
- * paintable area.
+ * `cellAt` finds no cell. Background fills, exports and metaball field clamps share this module so
+ * nothing renders outside the paintable area.
  */
 
 type CoverageDoc = Pick<
   Doc,
-  'gridType' | 'cols' | 'rows' | 'gridRotation' | 'docKind' | 'modular' | 'arrangement'
+  'gridType' | 'cols' | 'rows' | 'gridRotation' | 'docKind' | 'arrangement'
 >
 
 /** Disc outline sampling for the polygon form: chord sag stays invisible at any zoom. */
@@ -43,10 +41,6 @@ function coverageOf(doc: CoverageDoc): Coverage {
   if (doc.docKind === 'arrangement') {
     const { width, height } = arrangementExtent()
     return rectCoverage(width, height)
-  }
-  if (doc.docKind === 'modular' && doc.modular) {
-    const { w, h } = modularExtent(doc.modular)
-    return rectCoverage(w, h)
   }
   const rot = (((doc.gridRotation ?? 0) % 360) + 360) % 360
   if (doc.gridType === 'radial') {

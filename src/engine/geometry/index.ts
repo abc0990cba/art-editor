@@ -7,7 +7,6 @@ import { visibleObjs } from '../core/scene'
 import { isStrokeOn, strokeColorOf } from '../core/stroke.ts'
 import { gridBuildGeometry, gridMetaballField } from '../grids/geometry.ts'
 import { docGrid, isPlainSquare, makeGrid } from '../grids/index.ts'
-import { makeModularGrid, modularBuildGeometry } from '../modular/index.ts'
 import { evalGraphMemo } from '../nodes/eval-memo.ts'
 import { elementStyleKey, elementGeometry } from './elements.ts'
 import { createInlayColorOf, inlayFragment, isInlayOn } from './inlay.ts'
@@ -137,14 +136,6 @@ function sceneGeometry(doc: Doc, staging?: Staging): Geometry {
       paths.push(
         ...arrangementBuildGeometry(doc.arrangement, cells, staging?.palette ?? doc.palette),
       )
-    } else if (doc.docKind === 'modular' && doc.modular) {
-      paths.push(
-        ...modularBuildGeometry(
-          makeModularGrid(doc.modular),
-          cells,
-          staging?.palette ?? doc.palette,
-        ),
-      )
     } else if (doc.styleScope === 'element') {
       paths.push(...elementGeometry(scoped, cells, links, undefined, preview).paths)
     } else if (isPlainSquare(scoped)) {
@@ -164,15 +155,6 @@ export function buildGeometry(doc: Doc, staging?: Staging): Geometry {
   if (doc.docKind === 'arrangement' && doc.arrangement) {
     return {
       paths: arrangementBuildGeometry(doc.arrangement, cells, staging?.palette ?? doc.palette),
-    }
-  }
-  if (doc.docKind === 'modular' && doc.modular) {
-    return {
-      paths: modularBuildGeometry(
-        makeModularGrid(doc.modular),
-        cells,
-        staging?.palette ?? doc.palette,
-      ),
     }
   }
   const fused = fusedSceneGeometry(doc, staging, preview)

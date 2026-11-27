@@ -1,12 +1,6 @@
 import type { GridParams } from '../engine/arrangement/index.ts'
 import type { Doc, GridType, SubDetail } from '../engine/core/doc.ts'
-import {
-  defaultArrangementDoc,
-  defaultDoc,
-  defaultModularDoc,
-  elementFromDoc,
-  isModularDoc,
-} from '../engine/core/doc.ts'
+import { defaultArrangementDoc, defaultDoc, elementFromDoc } from '../engine/core/doc.ts'
 import { deserialize } from '../engine/core/project.ts'
 import { mergeObjsByColor } from '../engine/core/scene-merge.ts'
 import type { SceneLayer, SceneObj } from '../engine/core/scene.ts'
@@ -29,13 +23,6 @@ import {
 } from '../engine/core/scene.ts'
 import { isRepeat } from '../engine/effects/symmetry.ts'
 import { colorRegions, type ImportResult } from '../engine/import/index.ts'
-import {
-  clampModularSpec,
-  modularBufferDims,
-  resampleModularCellObj,
-  resampleModularCells,
-  type ModularSquareSpec,
-} from '../engine/modular/index.ts'
 import type { Graph } from '../engine/nodes/index.ts'
 import { fitGraphToCanvas } from '../engine/nodes/index.ts'
 import { GRAPH_PRESETS } from '../engine/nodes/presets.ts'
@@ -80,13 +67,6 @@ export interface DocSlice {
   setSub: (sub: SubDetail) => void
   loadDoc: (doc: Doc) => void
   newDoc: () => void
-  /** Fresh modularSquare document (track slots); one undoable step */
-  newModularDoc: () => void
-  /**
-   * Replace modular track/module spec; resamples ink by slot centers (history checkpoint via the
-   * undoable set).
-   */
-  setModularSpec: (spec: ModularSquareSpec) => void
   /** Fresh arrangement (CreateX-style) document; one undoable step */
   newArrangementDoc: (gridId?: string) => void
   /** Switch the visible arrangement grid (and refine the basis); remaps ink. */
@@ -126,24 +106,6 @@ export interface DocSlice {
 interface SliceApi {
   set: (partial: Partial<State> | ((s: State) => Partial<State>)) => void
   get: () => State
-}
-
-/** Apply a new modular track/module spec and resize the slot buffer (history via store). */
-function docWithModularSpec(doc: Doc, spec: ModularSquareSpec): Doc | null {
-  if (!isModularDoc(doc) || !doc.modular) return null
-  const next = clampModularSpec(spec)
-  const cells = resampleModularCells(doc.modular, doc.cells, next)
-  const cellObj = doc.cellObj ? resampleModularCellObj(doc.modular, doc.cellObj, next) : null
-  const dims = modularBufferDims(next)
-  return syncDoc({
-    ...doc,
-    modular: next,
-    cols: dims.cols,
-    rows: dims.rows,
-    sub: 1,
-    cells,
-    cellObj,
-  })
 }
 
 /**
@@ -320,12 +282,6 @@ export function createDocSlice({ set }: SliceApi): DocSlice {
     setSub: (sub) => set((s) => ({ doc: subbedDoc(s.doc, sub) })),
     loadDoc: (doc) => set({ doc: ensureScene(doc) }),
     newDoc: () => set({ doc: freshDoc() }),
-    newModularDoc: () => set({ doc: ensureScene(defaultModularDoc(8, 8)) }),
-    setModularSpec: (spec) =>
-      set((s) => {
-        const doc = docWithModularSpec(s.doc, spec)
-        return doc ? { doc } : {}
-      }),
     newArrangementDoc: (gridId) => set({ doc: ensureScene(defaultArrangementDoc(gridId)) }),
     setArrangementGrid: (gridId, params) =>
       set((s) => {

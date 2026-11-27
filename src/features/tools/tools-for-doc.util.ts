@@ -4,7 +4,7 @@ import { allOrder } from './tool-icons.component.tsx'
 
 /**
  * CreateX-style arrangement paints whole faces — brush tips, shapes, pen, connectors and flood fill
- * have no meaning there. Lattice/modular keep the full rail.
+ * have no meaning there. Lattice docs keep the full rail.
  */
 export const ARRANGEMENT_TOOLS: readonly Tool[] = ['select', 'hand', 'pencil', 'eraser', 'picker']
 

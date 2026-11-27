@@ -221,7 +221,7 @@ export function trackSpans(wide: number, gutter: number): TrackSpan[] {
   return out
 }
 
-/** Alternating wide / gutter tracks (both axes), like modular gutters on a square plate. */
+/** Alternating wide / gutter tracks (both axes), on a square plate. */
 export function trackSquares(wide: number, gutter: number): Seg[] {
   const out: Seg[] = []
   const seen = new Set<number>()

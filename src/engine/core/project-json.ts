@@ -45,10 +45,8 @@ export interface ProjectJSON {
   radialEven: boolean
   /** Whole-grid rotation in degrees; absent when 0 */
   gridRotation?: number
-  /** Absent or 'lattice' = classic grid; 'modular' = track-slot document */
+  /** Absent or 'lattice' = classic grid; 'arrangement' = construction-grid faces */
   docKind?: Doc['docKind']
-  /** Modular square spec when docKind === 'modular' */
-  modular?: Doc['modular']
   /** Legacy flat ink; absent on scene docs (the tree is the source of truth) */
   cells?: number[]
   links: Link[]
@@ -118,7 +116,6 @@ export function serialize(doc: Doc): ProjectJSON {
     sub: doc.sub,
     radialEven: doc.radialEven,
     ...(doc.gridRotation ? { gridRotation: doc.gridRotation } : {}),
-    ...(doc.docKind === 'modular' ? { docKind: 'modular' as const, modular: doc.modular } : {}),
     ...(doc.docKind === 'arrangement'
       ? { docKind: 'arrangement' as const, arrangement: doc.arrangement }
       : {}),

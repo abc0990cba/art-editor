@@ -99,24 +99,35 @@ function GuideToneSliders({ gridId }: { gridId: string }) {
   if (channels.length === 0) return null
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-muted text-[10px]">{t('arrangement.guides')}</p>
-      {channels.map((ch) => (
-        <Slider
-          key={ch.role}
-          label={t(ch.labelKey as 'arrangement.guides.tracks')}
-          value={
-            tone[ch.role === 'track' ? 'tracks' : ch.role === 'corner' ? 'corners' : 'centers']
-          }
-          min={0}
-          max={1}
-          step={0.05}
-          onChange={(v) =>
-            setTone(gridId, {
-              [ch.role === 'track' ? 'tracks' : ch.role === 'corner' ? 'corners' : 'centers']: v,
-            })
-          }
-        />
-      ))}
+      <CheckRow
+        label={t('arrangement.guides.show')}
+        title={t('arrangement.guides.show.desc')}
+        checked={tone.visible}
+        onChange={(v) => setTone(gridId, { visible: v })}
+      />
+      {tone.visible && (
+        <>
+          <p className="text-muted text-[10px]">{t('arrangement.guides')}</p>
+          {channels.map((ch) => (
+            <Slider
+              key={ch.role}
+              label={t(ch.labelKey as 'arrangement.guides.tracks')}
+              value={
+                tone[ch.role === 'track' ? 'tracks' : ch.role === 'corner' ? 'corners' : 'centers']
+              }
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(v) =>
+                setTone(gridId, {
+                  [ch.role === 'track' ? 'tracks' : ch.role === 'corner' ? 'corners' : 'centers']:
+                    v,
+                })
+              }
+            />
+          ))}
+        </>
+      )}
     </div>
   )
 }

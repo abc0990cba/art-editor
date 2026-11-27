@@ -1,6 +1,5 @@
 import { arrangementOverlayPaths, type ArrangementSpec } from '../../engine/arrangement/index.ts'
 import type { Grid } from '../../engine/grids/index.ts'
-import { moduleGuidePath, trackGuidePath, type ModularGrid } from '../../engine/modular/index.ts'
 
 /**
  * Canvas grid overlays, kept out of CanvasStage to keep the component under its size ratchet: the
@@ -25,16 +24,6 @@ export function arrangementGridLinePaths(spec: ArrangementSpec): {
     major: o.centers ? new Path2D(o.centers) : null,
     half: null,
   }
-}
-
-/**
- * Modular overlay: track skeleton lines plus live rounded+inset module guides for every track×track
- * slot (CreateX — paint any intersection; radius/inset are operable chrome).
- */
-export function modularOverlayPath(grid: ModularGrid): Path2D {
-  const p = new Path2D(trackGuidePath(grid.w, grid.h, grid.colTracks, grid.rowTracks))
-  p.addPath(new Path2D(moduleGuidePath(grid.slots, grid.spec.module, grid.insetRef)))
-  return p
 }
 
 /** One Path2D containing every cell polygon of a non-square grid. */

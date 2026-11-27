@@ -1,12 +1,6 @@
 import { arrangementBufferDims, parseArrangementSpec } from '../arrangement/index.ts'
 import { isCellShapeId, normalizeShapeParams } from '../cell-shapes/index.ts'
 import { GRID_TYPES, makeGrid } from '../grids'
-import { modularBufferDims, parseModularSpec } from '../modular/index.ts'
-import {
-  decodeCellObjRle,
-  decodeModularCellObj,
-  loadCellsBuffer,
-} from '../modular/parse-buffers.ts'
 import { validateGraph } from '../nodes'
 import type { Doc, ElementStyle, Link, PixelStyle, SubDetail } from './doc'
 import { defaultDoc, MAX_SIZE, METABALL_FALLOFFS, METABALL_UNITS, MIN_SIZE } from './doc'
@@ -18,7 +12,28 @@ import { normalizeStroke } from './stroke.ts'
 
 /** Inverse of encodeCellObj; returns null for an empty/blank encoding. */
 export function decodeCellObj(rle: unknown, length: number): Uint32Array | null {
-  return decodeCellObjRle(rle, length)
+  if (!Array.isArray(rle) || rle.length < 2) return null
+  const out = new Uint32Array(length)
+  let i = 0
+  for (let k = 0; k + 1 < rle.length; k += 2) {
+    const id = Number(rle[k])
+    const run = Math.floor(Number(rle[k + 1]))
+    if (!Number.isFinite(id) || !Number.isFinite(run) || run <= 0) continue
+    for (let j = 0; j < run && i < length; j++) out[i++] = Math.max(0, Math.floor(id))
+  }
+  return out
+}
+
+/** Allocate the ink buffer and copy the (clamped) raw cell values into it. */
+function loadCellsBuffer(rawCells: unknown, length: number): Uint16Array {
+  const cells = new Uint16Array(length)
+  if (!Array.isArray(rawCells)) return cells
+  const n = Math.min(rawCells.length, length)
+  for (let i = 0; i < n; i++) {
+    const v = Number(rawCells[i])
+    cells[i] = Number.isFinite(v) && v > 0 ? Math.floor(v) : 0
+  }
+  return cells
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -313,42 +328,45 @@ export function deserializeInternal(data: unknown): Doc {
   const base = defaultDoc()
   if (typeof data !== 'object' || data === null) return base
   const d = data as Record<string, unknown>
-  const cols = clamp(Number(d['cols']) || base.cols, MIN_SIZE, MAX_SIZE)
-  const rows = clamp(Number(d['rows']) || base.rows, MIN_SIZE, MAX_SIZE)
-  const sub = ([1, 2, 3] as SubDetail[]).includes(d['sub'] as SubDetail)
-    ? (d['sub'] as SubDetail)
-    : 1
-  const gridType = GRID_TYPES.includes(d['gridType'] as Doc['gridType'])
-    ? (d['gridType'] as Doc['gridType'])
-    : 'square'
-  const docKind =
-    d['docKind'] === 'modular'
-      ? 'modular'
-      : d['docKind'] === 'arrangement'
-        ? 'arrangement'
-        : 'lattice'
-  const modular = docKind === 'modular' ? parseModularSpec(d['modular'], cols, rows) : undefined
+  // Removed 'modular' canvas kind: open as a plain square lattice over the slot dims. Ink survives
+  // only when the stored buffer already matches cols×rows (the old track matrix layout is gone).
+  const legacyModular = d['docKind'] === 'modular'
+  const legacySpec = (
+    legacyModular && typeof d['modular'] === 'object' && d['modular'] !== null ? d['modular'] : {}
+  ) as Record<string, unknown>
+  const dim = (key: 'cols' | 'rows', slotKey: 'slotCols' | 'slotRows') =>
+    clamp(
+      Number(legacyModular ? legacySpec[slotKey] || d[key] : d[key]) || base[key],
+      MIN_SIZE,
+      MAX_SIZE,
+    )
+  const cols = dim('cols', 'slotCols')
+  const rows = dim('rows', 'slotRows')
+  const inkLost = legacyModular && !(Array.isArray(d['cells']) && d['cells'].length === cols * rows)
+  const sub = legacyModular
+    ? 1
+    : ([1, 2, 3] as SubDetail[]).includes(d['sub'] as SubDetail)
+      ? (d['sub'] as SubDetail)
+      : 1
+  const gridType = legacyModular
+    ? 'square'
+    : GRID_TYPES.includes(d['gridType'] as Doc['gridType'])
+      ? (d['gridType'] as Doc['gridType'])
+      : 'square'
+  const docKind = d['docKind'] === 'arrangement' ? 'arrangement' : 'lattice'
   const arrangement =
     docKind === 'arrangement' ? (parseArrangementSpec(d['arrangement']) ?? undefined) : undefined
-  const modDims = modular ? modularBufferDims(modular) : null
   const arrDims = arrangement ? arrangementBufferDims(arrangement) : null
   // non-square lattices index cells by grid count, which can exceed the cols×rows buffer
-  // (octasquare's gap squares) — allocate the larger of the two; modular uses full track matrix
+  // (octasquare's gap squares) — allocate the larger of the two
   const length =
-    docKind === 'modular' && modDims
-      ? modDims.count
-      : docKind === 'arrangement' && arrDims
-        ? arrDims.paintCount
-        : Math.max(
-            cols * sub * rows * sub,
-            makeGrid(gridType, cols, rows, gridType === 'radial' && d['radialEven'] === true).count,
-          )
-  const cells = loadCellsBuffer(
-    d['cells'],
-    length,
-    docKind === 'modular' ? modular : undefined,
-    modDims,
-  )
+    docKind === 'arrangement' && arrDims
+      ? arrDims.paintCount
+      : Math.max(
+          cols * sub * rows * sub,
+          makeGrid(gridType, cols, rows, gridType === 'radial' && d['radialEven'] === true).count,
+        )
+  const cells = inkLost ? new Uint16Array(length) : loadCellsBuffer(d['cells'], length)
   const links = parseLinks(d['links'], cols, rows)
   const palette = Array.isArray(d['palette']) ? d['palette'].map(hex).filter(Boolean) : base.palette
   const st = (d['style'] ?? {}) as Partial<Doc['style']>
@@ -383,14 +401,13 @@ export function deserializeInternal(data: unknown): Doc {
       : []
   const rotRaw = Number(d['gridRotation'])
   const gridRotation = Number.isFinite(rotRaw) ? ((Math.round(rotRaw) % 360) + 360) % 360 : 0
-  const lockedKind = docKind === 'modular' || docKind === 'arrangement'
+  const lockedKind = docKind === 'arrangement'
   const doc: Doc = {
     docKind,
-    ...(modular ? { modular } : {}),
     ...(arrangement ? { arrangement } : {}),
     gridType: lockedKind ? 'square' : gridType,
-    cols: modDims ? modDims.cols : arrDims ? arrDims.cols : cols,
-    rows: modDims ? modDims.rows : arrDims ? arrDims.rows : rows,
+    cols: arrDims ? arrDims.cols : cols,
+    rows: arrDims ? arrDims.rows : rows,
     sub: lockedKind ? 1 : sub,
     radialEven: gridType === 'radial' && d['radialEven'] === true,
     ...(gridRotation && !lockedKind ? { gridRotation } : {}),
@@ -405,13 +422,7 @@ export function deserializeInternal(data: unknown): Doc {
     extrude: normalizeExtrude(d['extrude'], base.extrude),
     styleScope,
     elements,
-    cellObj: decodeModularCellObj(
-      d['cellObj'],
-      modular,
-      modDims,
-      cells.length,
-      Array.isArray(d['cells']) ? d['cells'].length : cells.length,
-    ),
+    cellObj: inkLost ? null : decodeCellObj(d['cellObj'], length),
     layers: null,
     nextNodeId: 1,
     fuseObjects: d['fuseObjects'] !== false,
@@ -419,7 +430,7 @@ export function deserializeInternal(data: unknown): Doc {
     connectorWidth: clamp(Number(d['connectorWidth'] ?? base.connectorWidth), 0.05, 1),
   }
   // v3 scene tree when present…
-  const scene = parseScene(d['layers'], d['nextNodeId'], doc, length)
+  const scene = inkLost ? null : parseScene(d['layers'], d['nextNodeId'], doc, length)
   if (scene) return syncDoc({ ...doc, ...scene })
   // …otherwise migrate element-scope legacy docs (v2) into the scene model; global-scope
   // documents stay flat and keep their legacy rendering path

@@ -166,8 +166,7 @@ export const ru: Dict = {
   'project.apply': 'Применить',
   'project.size': 'Размер холста',
   'project.grid': 'Тип сетки',
-  'project.canvasKind.lattice': 'Решётка',
-  'project.canvasKind.modular': 'Модульная',
+  'project.canvasKind.lattice': 'Пиксельная сетка',
   'project.canvasKind.arrangement': 'Конструкционные сетки',
   'arrangement.section': 'Конструкционные сетки',
   'arrangement.hint':
@@ -193,6 +192,9 @@ export const ru: Dict = {
   'arrangement.param.spokes': 'Лучи',
   'arrangement.param.ringStep': 'Шаг колец',
   'arrangement.guides': 'Яркость направляющих',
+  'arrangement.guides.show': 'Показывать направляющие',
+  'arrangement.guides.show.desc':
+    'Рисовать направляющие этой сетки. Яркость доступна только когда направляющие включены.',
   'arrangement.guides.tracks': 'Линии дорожек',
   'arrangement.guides.corners': 'Угловые круги',
   'arrangement.guides.centers': 'Внутренний квадрат',
@@ -213,16 +215,6 @@ export const ru: Dict = {
   'arrangement.cloneTemplate': 'Создать из',
   'arrangement.exportPack': 'Экспорт пакета JSON',
   'arrangement.importPack': 'Импорт пакета JSON',
-  'modular.section': 'Модульная сетка',
-  'modular.slotCols': 'Широкие колонки',
-  'modular.slotRows': 'Широкие ряды',
-  'modular.wide': 'Широкая дорожка',
-  'modular.gutter': 'Узкая дорожка',
-  'modular.syncAxes': 'Синхронизировать ряды с колонками',
-  'modular.cornerRadius': 'Скругление модуля',
-  'modular.inset': 'Отступ модуля',
-  'modular.dsl.desc':
-    'Число, список через запятую или безопасный DSL (i, n, W, g; sin/cos/lerp/min/max; тернарный).',
   'num.scrub':
     'Тяните влево/вправо, чтобы менять; клик — точный ввод; Shift — мельче шаг; ↑/↓ и колесо — шаг',
 

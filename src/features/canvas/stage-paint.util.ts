@@ -115,7 +115,7 @@ export interface StagePaintParams {
   contourPath: Path2D | null
   showDiffusion: boolean
   /** Arrangement guide opacity per role; ignored for other doc kinds. */
-  arrangementGuideTone?: { tracks: number; corners: number; centers: number }
+  arrangementGuideTone?: { tracks: number; corners: number; centers: number; visible?: boolean }
   tool: string
   /** True while a pencil/eraser drag is in flight (enables the incremental stroke layer). */
   isDrawStroke: boolean

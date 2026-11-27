@@ -15,12 +15,15 @@ export interface ArrangementGuideTone {
   tracks: number
   corners: number
   centers: number
+  /** When false, hide all construction guides for this pattern. Default true. */
+  visible: boolean
 }
 
 export const DEFAULT_ARRANGEMENT_GUIDE_TONE: ArrangementGuideTone = {
   tracks: 0.85,
   corners: 0.7,
   centers: 0.95,
+  visible: true,
 }
 
 export const TONE_LINES: readonly GuideToneChannel[] = [
@@ -52,7 +55,7 @@ export const TONE_CIRCLES_IN_SQUARES: readonly GuideToneChannel[] = [
   { role: 'center', labelKey: 'arrangement.guides.centers' },
 ]
 
-/** Merge stored overrides onto defaults (missing roles keep the default opacity). */
+/** Merge stored overrides onto defaults (missing roles keep the default opacity / visibility). */
 export function resolveGuideTone(
   stored: Partial<ArrangementGuideTone> | undefined,
 ): ArrangementGuideTone {
@@ -60,6 +63,7 @@ export function resolveGuideTone(
     tracks: clamp01(stored?.tracks, DEFAULT_ARRANGEMENT_GUIDE_TONE.tracks),
     corners: clamp01(stored?.corners, DEFAULT_ARRANGEMENT_GUIDE_TONE.corners),
     centers: clamp01(stored?.centers, DEFAULT_ARRANGEMENT_GUIDE_TONE.centers),
+    visible: stored?.visible !== false,
   }
 }
 

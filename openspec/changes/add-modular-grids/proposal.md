@@ -1,3 +1,5 @@
+> **Status: removed.** The modular canvas mode was deleted; legacy files migrate to a square lattice (see ADR-0011). This change is kept as history only.
+
 # Proposal: add-modular-grids
 
 ## Why

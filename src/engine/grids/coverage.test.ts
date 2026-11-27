@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { defaultModularSquareSpec, modularExtent } from '../modular/index.ts'
 import { gridCoverageClip, gridCoveragePoly } from './coverage.ts'
 import { docSize } from './index.ts'
 
@@ -118,23 +117,5 @@ describe('grid coverage (drawable region of the plate)', () => {
         }
       }
     }
-  })
-
-  it('modular plates use track-sum world size, not slotCols×slotRows', () => {
-    const modular = defaultModularSquareSpec(3, 2)
-    const { w, h } = modularExtent(modular)
-    expect(w).toBeGreaterThan(modular.slotCols)
-    expect(h).toBeGreaterThan(modular.slotRows)
-    const d = doc({
-      docKind: 'modular',
-      modular,
-      cols: 5,
-      rows: 3,
-    })
-    expect(gridCoverageClip(d)).toBeNull()
-    const pts = gridCoveragePoly(d)
-    expect(pts[1]?.x).toBe(w)
-    expect(pts[2]?.y).toBe(h)
-    expect(polyContains(pts, w / 2, h / 2)).toBe(true)
   })
 })
