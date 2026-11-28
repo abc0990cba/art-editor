@@ -358,11 +358,21 @@ export function emitFilletPath(
   rCvx: number,
   rCcv: number,
   chamfer: boolean,
-  keepCorner?: (p: Pt) => boolean,
+  opts?: {
+    keepCorner?: (p: Pt) => boolean
+    /** Cap arc radius ≤ requested r (arrangement rhombi); leave off for hex circle presets. */
+    capArcRadius?: boolean
+  },
 ): string {
   let d = ''
   for (const raw of loops) {
-    d += filletPath(raw, chamfer, (convex) => (convex ? rCvx : rCcv), keepCorner)
+    d += filletPath(
+      raw,
+      chamfer,
+      (convex) => (convex ? rCvx : rCcv),
+      opts?.keepCorner,
+      opts?.capArcRadius === true,
+    )
   }
   return d
 }
@@ -383,7 +393,7 @@ function roundedOutlinePath(
 ): string {
   const loopsDoc = loops.map((raw) => simplifyLoop(raw, sub))
   const fused = bridge ? fuseCornerBridges(loopsDoc, bridge) : loopsDoc
-  return emitFilletPath(fused, rCvx, rCcv, chamfer, keepCorner)
+  return emitFilletPath(fused, rCvx, rCcv, chamfer, { keepCorner })
 }
 
 /**

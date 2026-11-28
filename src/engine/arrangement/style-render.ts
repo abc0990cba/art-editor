@@ -1,7 +1,7 @@
 /**
  * Paint styles for construction-grid faces: styles act on the **boundary of the painted region**
- * (union silhouette), never as per-face pixel chips. Segments stay solid fills; rounding / outline
- * / metaball / extrude reshape that perimeter.
+ * (union silhouette), never as per-face pixel chips. Metaball seeds face centres (lattice parity);
+ * outline/pixels fillet the union perimeter with acute-tip clamping so rhomb cells stay geometric.
  */
 import type { Doc } from '../core/doc.ts'
 import { cellColor } from '../core/doc.ts'
@@ -18,6 +18,70 @@ import type { StyledPath } from '../geometry/types.ts'
 import { connectedOutlinePath, connectivitySources } from './face-connect.util.ts'
 import type { Arrangement } from './geometry.ts'
 
+interface Pt {
+  x: number
+  y: number
+}
+
+/** Drop near-collinear vertices so shared-edge samples don't leave spurious silhouette kinks. */
+function simplifyNearCollinear(raw: Pt[], eps = 1e-4): Pt[] {
+  if (raw.length < 3) return raw.slice()
+  const out: Pt[] = []
+  const n = raw.length
+  for (let i = 0; i < n; i++) {
+    const a = raw[(i - 1 + n) % n]!
+    const b = raw[i]!
+    const c = raw[(i + 1) % n]!
+    const d1x = b.x - a.x
+    const d1y = b.y - a.y
+    const d2x = c.x - b.x
+    const d2y = c.y - b.y
+    const cross = d1x * d2y - d1y * d2x
+    const scale = Math.hypot(d1x, d1y) * Math.hypot(d2x, d2y)
+    if (scale > 1e-12 && Math.abs(cross) > eps * scale) out.push(b)
+  }
+  return out.length >= 3 ? out : raw.slice()
+}
+
+/** Median of each painted face's min corner-run — stable pitch for rhomb / custom grids. */
+function facePitch(arr: Arrangement, ids: readonly number[]): number {
+  const runs: number[] = []
+  for (const id of ids) {
+    const face = arr.faces[id]
+    const ring = face?.rings[0]
+    if (!ring || ring.length < 6) continue
+    const pts: Pt[] = []
+    for (let i = 0; i + 1 < ring.length; i += 2) pts.push({ x: ring[i]!, y: ring[i + 1]! })
+    const run = minCornerRun(pts)
+    if (run > 1e-6) runs.push(run)
+  }
+  if (runs.length === 0) return 1
+  runs.sort((a, b) => a - b)
+  return runs[Math.floor(runs.length / 2)]!
+}
+
+function exactSilhouettePath(
+  arr: Arrangement,
+  ids: number[],
+  fillet: { convex: number; concave: number },
+  chamfer: boolean,
+): string {
+  if (fillet.convex <= 0 && fillet.concave <= 0) return arr.merge(ids)
+  const pitch = facePitch(arr, ids)
+  let d = ''
+  for (const loop of arr.mergeLoops(ids)) {
+    if (loop.length < 3) continue
+    d += emitFilletPath(
+      [simplifyNearCollinear(loop)],
+      fillet.convex * pitch,
+      fillet.concave * pitch,
+      chamfer,
+      { capArcRadius: true },
+    )
+  }
+  return d
+}
+
 /** Fillet the union silhouette of `ids` (edge merge or corner-connected raster). */
 function silhouettePath(
   doc: Doc,
@@ -26,18 +90,11 @@ function silhouettePath(
   boardSize: number,
   fillet: { convex: number; concave: number },
 ): string {
-  if (doc.connectivity !== 'edge') {
-    return connectedOutlinePath(doc, arr, ids, boardSize, fillet)
-  }
-  if (fillet.convex <= 0 && fillet.concave <= 0) return arr.merge(ids)
   const chamfer = doc.style.cornerStyle === 'chamfer'
-  let d = ''
-  for (const loop of arr.mergeLoops(ids)) {
-    if (loop.length < 3) continue
-    const run = minCornerRun(loop)
-    d += emitFilletPath([loop], fillet.convex * run, fillet.concave * run, chamfer)
+  if (doc.connectivity === 'edge') {
+    return exactSilhouettePath(arr, ids, fillet, chamfer)
   }
-  return d
+  return connectedOutlinePath(doc, arr, ids, boardSize, fillet)
 }
 
 /**
@@ -56,26 +113,31 @@ function outlinePath(doc: Doc, arr: Arrangement, ids: number[], boardSize: numbe
   })
 }
 
-/** Metaball kernels along the painted region's rim (boundary), plus corner-junction kernels. */
-function rimSources(doc: Doc, arr: Arrangement, ids: number[], color: number): MetaballSource[] {
+/**
+ * Metaball kernels at each painted face centre (same model as non-square lattices), plus optional
+ * corner-junction kernels — never dense rim samples that warp every cell edge.
+ */
+function faceCenterSources(
+  doc: Doc,
+  arr: Arrangement,
+  ids: number[],
+  color: number,
+): MetaballSource[] {
   const sources: MetaballSource[] = []
-  const loops = arr.mergeLoops(ids)
-  for (const loop of loops) {
-    if (loop.length < 2) continue
-    const run = minCornerRun(loop)
-    const kern = Math.max(0.45, Math.sqrt(Math.max(1, run)) * 0.5)
-    const spacing = Math.max(arr.size / 90, run * 0.2)
-    for (let i = 0; i < loop.length; i++) {
-      const a = loop[i]!
-      const b = loop[(i + 1) % loop.length]!
-      const len = Math.hypot(b.x - a.x, b.y - a.y)
-      if (len < 1e-9) continue
-      const n = Math.max(1, Math.ceil(len / spacing))
-      for (let k = 0; k < n; k++) {
-        const t = k / n
-        sources.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, v: color, r: kern })
-      }
-    }
+  for (const id of ids) {
+    const face = arr.faces[id]
+    if (!face) continue
+    const ring = face.rings[0]
+    if (!ring || ring.length < 6) continue
+    const pts: Pt[] = []
+    for (let i = 0; i + 1 < ring.length; i += 2) pts.push({ x: ring[i]!, y: ring[i + 1]! })
+    const run = minCornerRun(pts)
+    sources.push({
+      x: face.point[0],
+      y: face.point[1],
+      v: color,
+      r: Math.sqrt(Math.max(1e-3, run)),
+    })
   }
   sources.push(...connectivitySources(arr, ids, color, doc.connectivity))
   return sources
@@ -91,7 +153,7 @@ function metaballPath(
   const paths: StyledPath[] = []
   const step = Math.max(0.05, boardSize / 600)
   const emit = (ids: number[], color: number, fill: string) => {
-    const sources = rimSources(doc, arr, ids, color)
+    const sources = faceCenterSources(doc, arr, ids, color)
     if (sources.length === 0) return
     const field = buildMetaballField({
       w: boardSize,
@@ -136,16 +198,17 @@ function darkenHex(hex: string, amount = 0.35): string {
 
 function extrudePaths(doc: Doc, arr: Arrangement, ids: number[], fill: string): StyledPath[] {
   const chamfer = doc.style.cornerStyle === 'chamfer'
+  const pitch = facePitch(arr, ids)
   const loops = arr.mergeLoops(ids)
   let front = ''
   for (const loop of loops) {
     if (loop.length < 3) continue
-    const run = minCornerRun(loop)
     front += emitFilletPath(
       [loop],
-      doc.style.convexRadius * run,
-      doc.style.concaveRadius * run,
+      doc.style.convexRadius * pitch,
+      doc.style.concaveRadius * pitch,
       chamfer,
+      { capArcRadius: true },
     )
   }
   if (!front) return []
@@ -160,12 +223,12 @@ function extrudePaths(doc: Doc, arr: Arrangement, ids: number[], fill: string): 
   for (const loop of loops) {
     if (loop.length < 3) continue
     const shifted = loop.map((p) => ({ x: p.x + dx, y: p.y + dy }))
-    const run = minCornerRun(shifted)
     bodyD += emitFilletPath(
       [shifted],
-      doc.style.convexRadius * run,
-      doc.style.concaveRadius * run,
+      doc.style.convexRadius * pitch,
+      doc.style.concaveRadius * pitch,
       chamfer,
+      { capArcRadius: true },
     )
   }
   const out: StyledPath[] = []

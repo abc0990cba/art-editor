@@ -32,6 +32,8 @@ behaviour as a first-class mode, while keeping lattice pixel paint unchanged.
 - Brush tip size does not apply; pencil and eraser fill whole faces.
 - Paint styles act on the **boundary of the painted region** (union silhouette of faces), not as
   per-face pixel chips: solid fill with `style.radius` rounding, outline convex/concave fillets,
-  metaball/contour kernels along the rim, and silhouette extrude. Edge · corner · corner-bridge
-  connectivity joins vertex-touching faces into one silhouette.
+  metaball/contour kernels at **face centres** (plus corner-junction kernels), and silhouette
+  extrude. Edge · corner · corner-bridge connectivity joins vertex-touching faces into one
+  silhouette; edge-adjacent clusters always use exact `mergeLoops` so rhomb/custom cells keep their
+  geometry (fillets only reshape the union perimeter / dents, not every rasterised cell edge).
 - Dense grids can produce thousands of faces; arrangements are cached per basis for the session.

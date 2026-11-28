@@ -137,6 +137,7 @@ function planFillets(
   topology: LoopTopology,
   radiusFor: (convex: boolean) => number,
   keepCorner?: (p: Pt) => boolean,
+  capArcRadius = false,
 ): Fillet[] {
   const { pts, segs, dirs, corners, runOf, convexSign } = topology
   const fillets: Fillet[] = []
@@ -148,6 +149,13 @@ function planFillets(
     const cross = d1.x * d2.y - d1.y * d2.x
     const r = radiusFor(Math.sign(cross) === convexSign)
     let t = Math.min(r, runOf[j] / 2, runOf[(j - 1 + corners.length) % corners.length] / 2)
+    // Optional: keep arc radius R = t/tan(θ/2) ≤ r so acute rhomb tips don't melt (90° unchanged).
+    // Off by default — hex "circle" presets rely on R > t at 60° turns.
+    if (capArcRadius && t > 0) {
+      const dot = d1.x * d2.x + d1.y * d2.y
+      const tanHalf = Math.abs(cross) / Math.max(1e-9, 1 + dot)
+      t = Math.min(t, r * Math.min(1, tanHalf))
+    }
     if (keepCorner && !keepCorner(p)) t = 0
     const back = runPointBackward(pts, segs, i, t)
     fillets.push({
@@ -207,6 +215,7 @@ export function filletPath(
   chamfer: boolean,
   radiusFor: (convex: boolean) => number,
   keepCorner?: (p: Pt) => boolean,
+  capArcRadius = false,
 ): string {
   const topology = loopTopology(raw)
   const { pts, segs, corners, cornerOf } = topology
@@ -216,7 +225,7 @@ export function filletPath(
     // corner-free loop (e.g. a full-disc union boundary): plain polygon
     return `M${pts.map((p) => `${fmt(p.x)} ${fmt(p.y)}`).join('L')}Z`
   }
-  const fillets = planFillets(topology, radiusFor, keepCorner)
+  const fillets = planFillets(topology, radiusFor, keepCorner, capArcRadius)
   const consumed = new Array<boolean>(n).fill(false)
   for (const f of fillets) {
     if (f.t > 0) markConsumed(consumed, segs, f.i, f.t)

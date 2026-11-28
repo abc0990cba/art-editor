@@ -202,9 +202,66 @@ function stampFace(face: Face, grid: FieldGrid): void {
   }
 }
 
+/** Drop near-collinear vertices so marching-squares stairs don't read as cell warps. */
+function simplifyNearCollinear(raw: Pt[], eps = 1e-4): Pt[] {
+  if (raw.length < 3) return raw.slice()
+  const out: Pt[] = []
+  const n = raw.length
+  for (let i = 0; i < n; i++) {
+    const a = raw[(i - 1 + n) % n]!
+    const b = raw[i]!
+    const c = raw[(i + 1) % n]!
+    const d1x = b.x - a.x
+    const d1y = b.y - a.y
+    const d2x = c.x - b.x
+    const d2y = c.y - b.y
+    const cross = d1x * d2y - d1y * d2x
+    const scale = Math.hypot(d1x, d1y) * Math.hypot(d2x, d2y)
+    if (scale > 1e-12 && Math.abs(cross) > eps * scale) out.push(b)
+  }
+  return out.length >= 3 ? out : raw.slice()
+}
+
+function pitchOfFaces(arr: Arrangement, ids: readonly number[]): number {
+  const runs: number[] = []
+  for (const id of ids) {
+    const ring = arr.faces[id]?.rings[0]
+    if (!ring || ring.length < 6) continue
+    const pts = ringPts(ring)
+    const run = minCornerRun(pts)
+    if (run > 1e-6) runs.push(run)
+  }
+  if (runs.length === 0) return 1
+  runs.sort((a, b) => a - b)
+  return runs[Math.floor(runs.length / 2)]!
+}
+
+function exactFilletedMerge(
+  arr: Arrangement,
+  ids: readonly number[],
+  fillet: { convex: number; concave: number },
+  chamfer: boolean,
+): string {
+  const list = [...ids]
+  if (fillet.convex <= 0 && fillet.concave <= 0) return arr.merge(list)
+  const pitch = pitchOfFaces(arr, list)
+  let d = ''
+  for (const loop of arr.mergeLoops(list)) {
+    if (loop.length < 3) continue
+    d += emitFilletPath(
+      [simplifyNearCollinear(loop)],
+      fillet.convex * pitch,
+      fillet.concave * pitch,
+      chamfer,
+      { capArcRadius: true },
+    )
+  }
+  return d
+}
+
 /**
- * Corner / corner-bridge silhouette: rasterize faces, stamp junction webs, march a joined outline,
- * then fillet with the given radii. Edge connectivity should keep using exact `mergeLoops`.
+ * Corner / corner-bridge silhouette. Edge-only painted clusters use exact `mergeLoops` (keeps rhomb
+ * faces geometric). Vertex-touching joins rasterize at a fine step, simplify stairs, then fillet.
  */
 export function connectedOutlinePath(
   doc: Doc,
@@ -214,7 +271,13 @@ export function connectedOutlinePath(
   fillet: { convex: number; concave: number },
 ): string {
   if (ids.length === 0) return ''
-  const step = Math.max(boardSize / 240, 0.35)
+  const chamfer = doc.style.cornerStyle === 'chamfer'
+  const junctions = junctionsInSet(arr, ids)
+  // No vertex-only joins among the paint → exact edge union (Via corner must not warp rhombi)
+  if (junctions.length === 0) return exactFilletedMerge(arr, ids, fillet, chamfer)
+
+  // Fine field so non-rect faces keep their edges; coarse 240-step was faceting every cell
+  const step = Math.max(boardSize / 480, 0.2)
   const fw = Math.ceil(boardSize / step) + 2
   const fh = fw
   const grid: FieldGrid = { field: new Float32Array(fw * fh), fw, fh, step }
@@ -223,7 +286,7 @@ export function connectedOutlinePath(
     if (face) stampFace(face, grid)
   }
   const bridge = doc.connectivity === 'corner-bridge'
-  for (const j of junctionsInSet(arr, ids)) {
+  for (const j of junctions) {
     // corner: thin pinch through the shared vertex; bridge: concave-radius web (lattice parity)
     const half = bridge
       ? Math.max(step * 2, Math.max(0.15, fillet.concave) * j.scale * 0.5)
@@ -231,15 +294,18 @@ export function connectedOutlinePath(
     stampSquare(grid, j.x, j.y, half)
   }
   const raw = marchingSquares(grid.field, fw, fh, 0.49)
-  const loops = raw.map((loop) =>
-    loop.map((p) => ({ x: (p.x + 0.5) * step, y: (p.y + 0.5) * step })),
-  )
-  const chamfer = doc.style.cornerStyle === 'chamfer'
+  const pitch = pitchOfFaces(arr, ids)
   let d = ''
-  for (const loop of loops) {
+  for (const loop of raw) {
     if (loop.length < 3) continue
-    const run = minCornerRun(loop)
-    d += emitFilletPath([loop], fillet.convex * run, fillet.concave * run, chamfer)
+    const pts = simplifyNearCollinear(
+      loop.map((p) => ({ x: (p.x + 0.5) * step, y: (p.y + 0.5) * step })),
+      0.02,
+    )
+    if (pts.length < 3) continue
+    d += emitFilletPath([pts], fillet.convex * pitch, fillet.concave * pitch, chamfer, {
+      capArcRadius: true,
+    })
   }
   return d
 }
