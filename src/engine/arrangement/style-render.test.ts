@@ -95,5 +95,48 @@ describe('arrangement style render (diamond / compound)', () => {
       ['#f44'],
     )
     expect(mb.filter((p) => p.d.length > 0)).toHaveLength(1)
+    // Corner+Bridge must not rewrite edge-adjacent faces (no junction pads → identical to edge)
+    const bridged = arrangementBuildGeometry(
+      { ...base, renderMode: 'outline', connectivity: 'corner-bridge' },
+      spec,
+      cells,
+      ['#f44'],
+    )
+    expect(bridged[0]?.d).toEqual(outlinedEdge[0]?.d)
+  })
+
+  it('Corner+Bridge adds junction pads without melting diagonal cell edges', () => {
+    clearArrangementCache()
+    const spec = defaultArrangementSpec('square')
+    const dims = arrangementBufferDims(spec)
+    const cells = new Uint16Array(dims.paintCount)
+    const hitA = arrangementHitPieces(spec, 12, 12)
+    const hitB = arrangementHitPieces(spec, 37, 37)
+    expect(hitA).not.toBeNull()
+    expect(hitB).not.toBeNull()
+    const a = hitA!.pieces[0]!
+    const b = hitB!.pieces[0]!
+    cells[a] = 1
+    cells[b] = 1
+    const base = {
+      ...defaultDoc(),
+      docKind: 'arrangement' as const,
+      arrangement: spec,
+      cells,
+      palette: ['#def'],
+      renderMode: 'outline' as const,
+      style: { ...defaultDoc().style, convexRadius: 0.2, concaveRadius: 0.25 },
+    }
+    const edge = arrangementBuildGeometry({ ...base, connectivity: 'edge' }, spec, cells, ['#def'])
+    const bridged = arrangementBuildGeometry(
+      { ...base, connectivity: 'corner-bridge' },
+      spec,
+      cells,
+      ['#def'],
+    )
+    expect(edge[0]?.d).not.toEqual(bridged[0]?.d)
+    // Bridge adds a pad subpath; face geometry stays (edge path is a prefix of the bridged path)
+    expect(bridged[0]?.d.startsWith(edge[0]!.d)).toBe(true)
+    expect(bridged[0]!.d.length).toBeGreaterThan(edge[0]!.d.length)
   })
 })
