@@ -34,8 +34,8 @@ behaviour as a first-class mode, while keeping lattice pixel paint unchanged.
   per-face pixel chips: solid fill with `style.radius` rounding, outline convex/concave fillets,
   metaball/contour kernels at **face centres** (plus corner-junction kernels), and silhouette
   extrude. Edge · corner · corner-bridge connectivity joins vertex-touching faces into one
-  silhouette. Outline/pixels follow the pixel-grid “steel shape” model: exact `mergeLoops`, circular
-  bridges spliced into the loop at vertex junctions (corner / corner-bridge), then **constant-radius
-  circular fillets** on every outer and inner corner — adapting to triangles, hexes and acute
-  rhombi without raster-melting guide edges.
+  silhouette. Outline/pixels follow the pixel-grid “steel shape” model: exact `mergeLoops`, empty-wedge
+  diamond pinch/web at vertex junctions (Via corner = shallow concave neck; Corner+bridge = deeper
+  web), then **constant-radius circular fillets** on every outer and inner corner — adapting to
+  triangles, hexes and acute rhombi without raster-melting guide edges.
 - Dense grids can produce thousands of faces; arrangements are cached per basis for the session.

@@ -189,7 +189,7 @@ function filletedLoops(
  * Outline / rounded-pixels silhouette for construction grids.
  *
  * 1. Exact `mergeLoops` (straight / arc guide edges stay geometric)
- * 2. Corner / corner-bridge: splice circular bridges into one loop at vertex junctions
+ * 2. Corner / corner-bridge: empty-wedge diamond pinch/web in the loop (concave neck, not a blob)
  * 3. Constant-radius circular fillets on every outer and inner corner (steel-shape look)
  */
 export function connectedOutlinePath(
@@ -207,10 +207,12 @@ export function connectedOutlinePath(
     const junctions = junctionsInSet(arr, ids)
     if (junctions.length > 0) {
       const bridge = doc.connectivity === 'corner-bridge'
+      // Via corner: shallow pinch so concaveRadius fillets a concave neck (not a convex blob).
+      // Corner+bridge: deeper empty-wedge web; neck corners still fillet concave.
       loops = fuseLoopsAtJunctions(loops, junctions, (j) =>
         bridge
-          ? Math.max(pitch * 0.14, Math.max(0.2, fillet.concave) * j.scale * 0.55)
-          : Math.max(pitch * 0.05, j.scale * 0.1),
+          ? Math.max(pitch * 0.12, Math.max(0.15, fillet.concave) * j.scale * 0.5)
+          : Math.max(pitch * 0.012, j.scale * 0.025),
       )
     }
   }

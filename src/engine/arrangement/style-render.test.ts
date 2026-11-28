@@ -107,7 +107,7 @@ describe('arrangement style render (diamond / compound)', () => {
     expect(mb.filter((p) => p.d.length > 0)).toHaveLength(1)
   })
 
-  it('Corner+Bridge joins diagonal cells into one steel-filleted silhouette', () => {
+  it('Via corner and Corner+Bridge join diagonal cells; bridge deepens the web', () => {
     clearArrangementCache()
     const spec = defaultArrangementSpec('square')
     const dims = arrangementBufferDims(spec)
@@ -130,15 +130,20 @@ describe('arrangement style render (diamond / compound)', () => {
       style: { ...defaultDoc().style, convexRadius: 0.2, concaveRadius: 0.25 },
     }
     const edge = arrangementBuildGeometry({ ...base, connectivity: 'edge' }, spec, cells, ['#def'])
+    const corner = arrangementBuildGeometry({ ...base, connectivity: 'corner' }, spec, cells, [
+      '#def',
+    ])
     const bridged = arrangementBuildGeometry(
       { ...base, connectivity: 'corner-bridge' },
       spec,
       cells,
       ['#def'],
     )
-    expect(edge[0]?.d).not.toEqual(bridged[0]?.d)
-    // Edge keeps two components; bridge fuses into one continuous filleted outline
-    expect(edge[0]!.d.split('M').length).toBeGreaterThan(bridged[0]!.d.split('M').length)
+    expect(edge[0]?.d).not.toEqual(corner[0]?.d)
+    expect(corner[0]?.d).not.toEqual(bridged[0]?.d)
+    // Edge keeps two components; corner/bridge fuse into one continuous filleted outline
+    expect(edge[0]!.d.split('M').length).toBeGreaterThan(corner[0]!.d.split('M').length)
+    expect(corner[0]?.d).toMatch(/A[\d.]+ [\d.]+ /)
     expect(bridged[0]?.d).toMatch(/A[\d.]+ [\d.]+ /)
   })
 })

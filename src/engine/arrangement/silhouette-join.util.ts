@@ -1,6 +1,9 @@
 /**
- * Join exact arrangement outline loops at vertex junctions with circular bridges, then the caller
- * applies constant-R fillets (pixel-grid steel-shape spirit without raster melt).
+ * Join exact arrangement outline loops at vertex junctions.
+ *
+ * Via corner → thin diamond pinch into empty wedges (concave neck after fillet, like pixel
+ * iso-0.49). Corner+bridge → deeper web into the same wedges (filled join; neck corners stay
+ * concave). Never an exterior circular blob (that reads as convex at the junction).
  */
 import type { Pt } from '../geometry/marching-squares.ts'
 
@@ -55,50 +58,48 @@ function simplifyNearCollinear(raw: Pt[], eps = 1e-4): Pt[] {
   return out.length >= 3 ? out : raw.slice()
 }
 
-interface ArcOpts {
-  cx: number
-  cy: number
-  r: number
-  a0: number
-  a1: number
-  loopA: readonly Pt[]
-  loopB: readonly Pt[]
+function unitFrom(jx: number, jy: number, p: Pt): Pt {
+  const dx = p.x - jx
+  const dy = p.y - jy
+  const len = Math.hypot(dx, dy) || 1
+  return { x: dx / len, y: dy / len }
 }
 
-/** Sample an arc; prefer the side whose midpoint lies outside both loops. */
-function bridgeArc(o: ArcOpts): Pt[] {
-  const { cx, cy, r, a0, a1, loopA, loopB } = o
-  const candidates: { da: number; steps: number }[] = []
-  let dccw = normAngle(a1 - a0)
-  if (dccw < 0) dccw += Math.PI * 2
-  const dcw = dccw - Math.PI * 2
-  for (const da of [dccw, dcw]) {
-    if (Math.abs(da) < 1e-6) continue
+/**
+ * Two unit directions from the junction into empty wedges (outside both face loops) — the
+ * pixel-grid “empty quadrants” that corner-bridge expands into.
+ */
+function emptyWedgeDirs(
+  jx: number,
+  jy: number,
+  rays: Pt[],
+  loopA: readonly Pt[],
+  loopB: readonly Pt[],
+): Pt[] {
+  const angs = rays.map((p) => Math.atan2(p.y - jy, p.x - jx)).sort((a, b) => a - b)
+  if (angs.length < 2) return []
+  const dirs: Pt[] = []
+  for (let i = 0; i < angs.length; i++) {
+    const a0 = angs[i]!
+    const a1 = angs[(i + 1) % angs.length]!
+    let da = a1 - a0
+    if (da <= 0) da += Math.PI * 2
     const amid = a0 + da / 2
-    const mx = cx + r * Math.cos(amid)
-    const my = cy + r * Math.sin(amid)
-    const outside = !pointInPoly(loopA, mx, my) && !pointInPoly(loopB, mx, my)
-    const steps = Math.max(4, Math.ceil((Math.abs(da) / Math.PI) * 10))
-    candidates.push({ da, steps })
-    if (outside) {
-      const out: Pt[] = []
-      for (let i = 1; i < steps; i++) {
-        const a = a0 + (da * i) / steps
-        out.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) })
-      }
-      return out
+    const mx = jx + Math.cos(amid)
+    const my = jy + Math.sin(amid)
+    if (!pointInPoly(loopA, mx, my) && !pointInPoly(loopB, mx, my)) {
+      dirs.push({ x: Math.cos(amid), y: Math.sin(amid) })
     }
   }
-  const { da, steps } = candidates.sort((u, v) => Math.abs(u.da) - Math.abs(v.da))[0] ?? {
-    da: dccw,
-    steps: 6,
+  // Need two opposite empty wedges for a pinch; pad from ray bisectors if needed
+  while (dirs.length < 2 && angs.length >= 2) {
+    const a0 = angs[0]!
+    const a1 = angs[1]!
+    const amid = a0 + normAngle(a1 - a0) / 2
+    dirs.push({ x: Math.cos(amid), y: Math.sin(amid) })
+    if (dirs.length < 2) dirs.push({ x: -dirs[0]!.x, y: -dirs[0]!.y })
   }
-  const out: Pt[] = []
-  for (let i = 1; i < steps; i++) {
-    const a = a0 + (da * i) / steps
-    out.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) })
-  }
-  return out
+  return dirs.slice(0, 2)
 }
 
 interface JoinOpts {
@@ -106,17 +107,22 @@ interface JoinOpts {
   loopB: Pt[]
   jx: number
   jy: number
-  r: number
+  /** Depth of the empty-wedge web (tiny for Via corner pinch, larger for Corner+bridge). */
+  depth: number
 }
 
-/** Splice two closed loops at a shared vertex via a circular bridge of radius r. */
+/**
+ * Splice two loops at a shared vertex via a diamond into the empty wedges. Reflex corners at the
+ * diamond become concave fillets — not an exterior circular blob.
+ */
 function joinLoopsAtJunction(o: JoinOpts): Pt[] | null {
-  const { loopA, loopB, jx, jy, r } = o
-  if (r <= 0 || loopA.length < 3 || loopB.length < 3) return null
+  const { loopA, loopB, jx, jy, depth } = o
+  if (depth <= 0 || loopA.length < 3 || loopB.length < 3) return null
   const ia = nearestIndex(loopA, jx, jy)
   const ib = nearestIndex(loopB, jx, jy)
-  if (Math.hypot(loopA[ia]!.x - jx, loopA[ia]!.y - jy) > r * 3) return null
-  if (Math.hypot(loopB[ib]!.x - jx, loopB[ib]!.y - jy) > r * 3) return null
+  const hitR = Math.max(depth * 3, 1)
+  if (Math.hypot(loopA[ia]!.x - jx, loopA[ia]!.y - jy) > hitR) return null
+  if (Math.hypot(loopB[ib]!.x - jx, loopB[ib]!.y - jy) > hitR) return null
 
   const nA = loopA.length
   const nB = loopB.length
@@ -125,31 +131,22 @@ function joinLoopsAtJunction(o: JoinOpts): Pt[] | null {
   const bPrev = loopB[(ib - 1 + nB) % nB]!
   const bNext = loopB[(ib + 1) % nB]!
 
+  const dirs = emptyWedgeDirs(jx, jy, [aPrev, aNext, bPrev, bNext], loopA, loopB)
+  if (dirs.length < 2) {
+    // fallback: perpendiculars from average edge directions
+    const ua = unitFrom(jx, jy, aPrev)
+    dirs.push({ x: -ua.y, y: ua.x }, { x: ua.y, y: -ua.x })
+  }
+  const d1 = dirs[0]!
+  const d2 = dirs[1]!
+  const p1: Pt = { x: jx + d1.x * depth, y: jy + d1.y * depth }
+  const p2: Pt = { x: jx + d2.x * depth, y: jy + d2.y * depth }
+
   const out: Pt[] = []
   for (let k = 1; k < nA; k++) out.push(loopA[(ia + k) % nA]!)
-  out.push(
-    ...bridgeArc({
-      cx: jx,
-      cy: jy,
-      r,
-      a0: Math.atan2(aPrev.y - jy, aPrev.x - jx),
-      a1: Math.atan2(bNext.y - jy, bNext.x - jx),
-      loopA,
-      loopB,
-    }),
-  )
+  out.push(p1)
   for (let k = 1; k < nB; k++) out.push(loopB[(ib + k) % nB]!)
-  out.push(
-    ...bridgeArc({
-      cx: jx,
-      cy: jy,
-      r,
-      a0: Math.atan2(bPrev.y - jy, bPrev.x - jx),
-      a1: Math.atan2(aNext.y - jy, aNext.x - jx),
-      loopA,
-      loopB,
-    }),
-  )
+  out.push(p2)
   return simplifyNearCollinear(out)
 }
 
@@ -159,7 +156,7 @@ export interface JunctionPoint {
   scale?: number
 }
 
-/** Fuse outline loops that meet at junctions by splicing circular bridges into single loops. */
+/** Fuse outline loops at junctions with empty-wedge diamonds (pinch or filled web). */
 export function fuseLoopsAtJunctions<T extends JunctionPoint>(
   loops: Pt[][],
   junctions: readonly T[],
@@ -168,14 +165,15 @@ export function fuseLoopsAtJunctions<T extends JunctionPoint>(
   if (loops.length === 0 || junctions.length === 0) return loops
   const live = loops.map((l) => l.slice())
   for (const j of junctions) {
-    const r = radiusOf(j)
-    if (r <= 0) continue
+    const depth = radiusOf(j)
+    if (depth <= 0) continue
     const hits: number[] = []
+    const hitR = Math.max(depth * 3, 1)
     for (let i = 0; i < live.length; i++) {
       const loop = live[i]
       if (!loop || loop.length < 3) continue
       const idx = nearestIndex(loop, j.x, j.y)
-      if (Math.hypot(loop[idx]!.x - j.x, loop[idx]!.y - j.y) <= r * 3) hits.push(i)
+      if (Math.hypot(loop[idx]!.x - j.x, loop[idx]!.y - j.y) <= hitR) hits.push(i)
     }
     if (hits.length < 2) continue
     const ia = hits[0]!
@@ -184,7 +182,13 @@ export function fuseLoopsAtJunctions<T extends JunctionPoint>(
     const a = live[ia]
     const b = live[ib]
     if (!a || !b) continue
-    const joined = joinLoopsAtJunction({ loopA: a, loopB: b, jx: j.x, jy: j.y, r })
+    const joined = joinLoopsAtJunction({
+      loopA: a,
+      loopB: b,
+      jx: j.x,
+      jy: j.y,
+      depth,
+    })
     if (!joined || joined.length < 3) continue
     live[ia] = joined
     live[ib] = []
