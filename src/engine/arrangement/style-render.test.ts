@@ -10,7 +10,7 @@ import {
 } from './index.ts'
 
 describe('arrangement style render (diamond / compound)', () => {
-  it('keeps edge-adjacent rhomb unions geometric; Via corner matches edge when no vertex joins', () => {
+  it('keeps edge-adjacent rhomb unions geometric under Outline for every connectivity', () => {
     clearArrangementCache()
     const spec = defaultArrangementSpec('diamond')
     const dims = arrangementBufferDims(spec)
@@ -73,21 +73,31 @@ describe('arrangement style render (diamond / compound)', () => {
       style: { ...defaultDoc().style, convexRadius: 0.25, concaveRadius: 0.15, radius: 0 },
       metaball: { ...defaultDoc().metaball, strength: 10 },
     }
-    const outlined = arrangementBuildGeometry(
-      { ...base, renderMode: 'outline', connectivity: 'corner' },
-      spec,
-      cells,
-      ['#f44'],
-    )
     const outlinedEdge = arrangementBuildGeometry(
       { ...base, renderMode: 'outline', connectivity: 'edge' },
       spec,
       cells,
       ['#f44'],
     )
-    expect(outlined.length).toBe(1)
-    expect(outlined[0]?.d).toEqual(outlinedEdge[0]?.d)
-    expect(outlined[0]?.d.split('M')).toHaveLength(2)
+    const outlinedCorner = arrangementBuildGeometry(
+      { ...base, renderMode: 'outline', connectivity: 'corner' },
+      spec,
+      cells,
+      ['#f44'],
+    )
+    const bridged = arrangementBuildGeometry(
+      { ...base, renderMode: 'outline', connectivity: 'corner-bridge' },
+      spec,
+      cells,
+      ['#f44'],
+    )
+    // No vertex-only junctions → all connectivity modes share the same steel-filleted silhouette
+    expect(outlinedEdge.length).toBe(1)
+    expect(outlinedCorner[0]?.d).toEqual(outlinedEdge[0]?.d)
+    expect(bridged[0]?.d).toEqual(outlinedEdge[0]?.d)
+    expect(outlinedEdge[0]?.d.split('M')).toHaveLength(2)
+    // Constant-R fillets emit circular arcs
+    expect(outlinedEdge[0]?.d).toMatch(/A[\d.]+ [\d.]+ /)
     const mb = arrangementBuildGeometry(
       { ...base, renderMode: 'metaball', connectivity: 'edge' },
       spec,
@@ -95,17 +105,9 @@ describe('arrangement style render (diamond / compound)', () => {
       ['#f44'],
     )
     expect(mb.filter((p) => p.d.length > 0)).toHaveLength(1)
-    // Corner+Bridge must not rewrite edge-adjacent faces (no junction pads → identical to edge)
-    const bridged = arrangementBuildGeometry(
-      { ...base, renderMode: 'outline', connectivity: 'corner-bridge' },
-      spec,
-      cells,
-      ['#f44'],
-    )
-    expect(bridged[0]?.d).toEqual(outlinedEdge[0]?.d)
   })
 
-  it('Corner+Bridge adds circular junction disks without melting diagonal cell edges', () => {
+  it('Corner+Bridge joins diagonal cells into one steel-filleted silhouette', () => {
     clearArrangementCache()
     const spec = defaultArrangementSpec('square')
     const dims = arrangementBufferDims(spec)
@@ -135,9 +137,8 @@ describe('arrangement style render (diamond / compound)', () => {
       ['#def'],
     )
     expect(edge[0]?.d).not.toEqual(bridged[0]?.d)
-    // Face geometry stays; bridge appends a true circle (two equal-radius arcs)
-    expect(bridged[0]?.d.startsWith(edge[0]!.d)).toBe(true)
-    expect(bridged[0]!.d.length).toBeGreaterThan(edge[0]!.d.length)
-    expect(bridged[0]!.d.slice(edge[0]!.d.length)).toMatch(/A[\d.]+ [\d.]+ 0 1 0/)
+    // Edge keeps two components; bridge fuses into one continuous filleted outline
+    expect(edge[0]!.d.split('M').length).toBeGreaterThan(bridged[0]!.d.split('M').length)
+    expect(bridged[0]?.d).toMatch(/A[\d.]+ [\d.]+ /)
   })
 })

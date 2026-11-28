@@ -137,7 +137,8 @@ function planFillets(
   topology: LoopTopology,
   radiusFor: (convex: boolean) => number,
   keepCorner?: (p: Pt) => boolean,
-  capArcRadius = false,
+  /** True circular fillet of radius r on every corner (steel-shape look). 90° stays R = r. */
+  constantRadius = false,
 ): Fillet[] {
   const { pts, segs, dirs, corners, runOf, convexSign } = topology
   const fillets: Fillet[] = []
@@ -148,14 +149,15 @@ function planFillets(
     const d2 = dirs[i]
     const cross = d1.x * d2.y - d1.y * d2.x
     const r = radiusFor(Math.sign(cross) === convexSign)
-    let t = Math.min(r, runOf[j] / 2, runOf[(j - 1 + corners.length) % corners.length] / 2)
-    const isConvex = Math.sign(cross) === convexSign
-    // Cap only outer (convex) tips so acute rhombi don't melt; concave connection dents keep a full
-    // circular fillet (R = t/tan(θ/2)) — the round join the user wants at cell connects.
-    if (capArcRadius && t > 0 && isConvex) {
+    const halfRun = Math.min(runOf[j] / 2, runOf[(j - 1 + corners.length) % corners.length] / 2)
+    let t: number
+    if (constantRadius && r > 0) {
+      // R = t / tan(θ/2) = r  →  t = r · tan(θ/2); works for acute / obtuse / 90° alike
       const dot = d1.x * d2.x + d1.y * d2.y
       const tanHalf = Math.abs(cross) / Math.max(1e-9, 1 + dot)
-      t = Math.min(t, r * Math.min(1, tanHalf))
+      t = Math.min(r * Math.min(1, Math.max(0, tanHalf)), halfRun)
+    } else {
+      t = Math.min(r, halfRun)
     }
     if (keepCorner && !keepCorner(p)) t = 0
     const back = runPointBackward(pts, segs, i, t)
@@ -216,7 +218,7 @@ export function filletPath(
   chamfer: boolean,
   radiusFor: (convex: boolean) => number,
   keepCorner?: (p: Pt) => boolean,
-  capArcRadius = false,
+  constantRadius = false,
 ): string {
   const topology = loopTopology(raw)
   const { pts, segs, corners, cornerOf } = topology
@@ -226,7 +228,7 @@ export function filletPath(
     // corner-free loop (e.g. a full-disc union boundary): plain polygon
     return `M${pts.map((p) => `${fmt(p.x)} ${fmt(p.y)}`).join('L')}Z`
   }
-  const fillets = planFillets(topology, radiusFor, keepCorner, capArcRadius)
+  const fillets = planFillets(topology, radiusFor, keepCorner, constantRadius)
   const consumed = new Array<boolean>(n).fill(false)
   for (const f of fillets) {
     if (f.t > 0) markConsumed(consumed, segs, f.i, f.t)

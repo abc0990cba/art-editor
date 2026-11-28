@@ -360,8 +360,11 @@ export function emitFilletPath(
   chamfer: boolean,
   opts?: {
     keepCorner?: (p: Pt) => boolean
-    /** Cap arc radius ≤ requested r (arrangement rhombi); leave off for hex circle presets. */
-    capArcRadius?: boolean
+    /**
+     * Constant circular fillet radius R = r on every corner (steel-shape look for construction
+     * grids). Leave off for hex “circle” presets that need R &gt; t at 60° turns.
+     */
+    constantRadius?: boolean
   },
 ): string {
   let d = ''
@@ -371,7 +374,7 @@ export function emitFilletPath(
       chamfer,
       (convex) => (convex ? rCvx : rCcv),
       opts?.keepCorner,
-      opts?.capArcRadius === true,
+      opts?.constantRadius === true,
     )
   }
   return d

@@ -1,7 +1,7 @@
 /**
  * Paint styles for construction-grid faces: styles act on the **boundary of the painted region**
- * (union silhouette), never as per-face pixel chips. Metaball seeds face centres (lattice parity);
- * outline/pixels fillet the union perimeter with acute-tip clamping so rhomb cells stay geometric.
+ * (union silhouette), never as per-face pixel chips. Outline/pixels use constant-radius circular
+ * fillets on every outer and inner corner (steel-shape look); metaball seeds face centres.
  */
 import type { Doc } from '../core/doc.ts'
 import { cellColor } from '../core/doc.ts'
@@ -18,31 +18,6 @@ import type { StyledPath } from '../geometry/types.ts'
 import { connectedOutlinePath, connectivitySources } from './face-connect.util.ts'
 import type { Arrangement } from './geometry.ts'
 
-interface Pt {
-  x: number
-  y: number
-}
-
-/** Drop near-collinear vertices so shared-edge samples don't leave spurious silhouette kinks. */
-function simplifyNearCollinear(raw: Pt[], eps = 1e-4): Pt[] {
-  if (raw.length < 3) return raw.slice()
-  const out: Pt[] = []
-  const n = raw.length
-  for (let i = 0; i < n; i++) {
-    const a = raw[(i - 1 + n) % n]!
-    const b = raw[i]!
-    const c = raw[(i + 1) % n]!
-    const d1x = b.x - a.x
-    const d1y = b.y - a.y
-    const d2x = c.x - b.x
-    const d2y = c.y - b.y
-    const cross = d1x * d2y - d1y * d2x
-    const scale = Math.hypot(d1x, d1y) * Math.hypot(d2x, d2y)
-    if (scale > 1e-12 && Math.abs(cross) > eps * scale) out.push(b)
-  }
-  return out.length >= 3 ? out : raw.slice()
-}
-
 /** Median of each painted face's min corner-run — stable pitch for rhomb / custom grids. */
 function facePitch(arr: Arrangement, ids: readonly number[]): number {
   const runs: number[] = []
@@ -50,7 +25,7 @@ function facePitch(arr: Arrangement, ids: readonly number[]): number {
     const face = arr.faces[id]
     const ring = face?.rings[0]
     if (!ring || ring.length < 6) continue
-    const pts: Pt[] = []
+    const pts: { x: number; y: number }[] = []
     for (let i = 0; i + 1 < ring.length; i += 2) pts.push({ x: ring[i]!, y: ring[i + 1]! })
     const run = minCornerRun(pts)
     if (run > 1e-6) runs.push(run)
@@ -60,29 +35,7 @@ function facePitch(arr: Arrangement, ids: readonly number[]): number {
   return runs[Math.floor(runs.length / 2)]!
 }
 
-function exactSilhouettePath(
-  arr: Arrangement,
-  ids: number[],
-  fillet: { convex: number; concave: number },
-  chamfer: boolean,
-): string {
-  if (fillet.convex <= 0 && fillet.concave <= 0) return arr.merge(ids)
-  const pitch = facePitch(arr, ids)
-  let d = ''
-  for (const loop of arr.mergeLoops(ids)) {
-    if (loop.length < 3) continue
-    d += emitFilletPath(
-      [simplifyNearCollinear(loop)],
-      fillet.convex * pitch,
-      fillet.concave * pitch,
-      chamfer,
-      { capArcRadius: true },
-    )
-  }
-  return d
-}
-
-/** Fillet the union silhouette of `ids` (edge merge or corner-connected raster). */
+/** Fillet the painted-region silhouette (edge / corner / corner-bridge) — steel-shape look. */
 function silhouettePath(
   doc: Doc,
   arr: Arrangement,
@@ -90,10 +43,6 @@ function silhouettePath(
   boardSize: number,
   fillet: { convex: number; concave: number },
 ): string {
-  const chamfer = doc.style.cornerStyle === 'chamfer'
-  if (doc.connectivity === 'edge') {
-    return exactSilhouettePath(arr, ids, fillet, chamfer)
-  }
   return connectedOutlinePath(doc, arr, ids, boardSize, fillet)
 }
 
@@ -129,7 +78,7 @@ function faceCenterSources(
     if (!face) continue
     const ring = face.rings[0]
     if (!ring || ring.length < 6) continue
-    const pts: Pt[] = []
+    const pts: { x: number; y: number }[] = []
     for (let i = 0; i + 1 < ring.length; i += 2) pts.push({ x: ring[i]!, y: ring[i + 1]! })
     const run = minCornerRun(pts)
     sources.push({
@@ -208,7 +157,7 @@ function extrudePaths(doc: Doc, arr: Arrangement, ids: number[], fill: string): 
       doc.style.convexRadius * pitch,
       doc.style.concaveRadius * pitch,
       chamfer,
-      { capArcRadius: true },
+      { constantRadius: true },
     )
   }
   if (!front) return []
@@ -228,7 +177,7 @@ function extrudePaths(doc: Doc, arr: Arrangement, ids: number[], fill: string): 
       doc.style.convexRadius * pitch,
       doc.style.concaveRadius * pitch,
       chamfer,
-      { capArcRadius: true },
+      { constantRadius: true },
     )
   }
   const out: StyledPath[] = []

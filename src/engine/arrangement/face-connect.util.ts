@@ -1,14 +1,15 @@
 /**
- * Face adjacency for construction grids: edge neighbours vs vertex-only (corner) junctions. Outline
- * joins corner-touching faces with exact face unions plus circular junction disks (no face
- * raster).
+ * Face adjacency for construction grids + outline silhouettes that match pixel-grid steel fillets:
+ * exact edge unions, circular bridges spliced into one loop at vertex junctions, then constant-R
+ * circular fillets on every outer and inner corner.
  */
 import type { Doc } from '../core/doc.ts'
 import type { Pt } from '../geometry/marching-squares.ts'
 import type { MetaballSource } from '../geometry/metaball-field.ts'
 import { emitFilletPath } from '../geometry/outline.ts'
-import { fmt, minCornerRun } from '../geometry/poly-path.ts'
+import { minCornerRun } from '../geometry/poly-path.ts'
 import type { Arrangement } from './geometry.ts'
+import { fuseLoopsAtJunctions, simplifyNearCollinear } from './silhouette-join.util.ts'
 
 const SNAP = 1e6
 
@@ -134,40 +135,12 @@ export function connectivitySources(
   const bridge = connectivity === 'corner-bridge'
   const out: MetaballSource[] = []
   for (const j of junctionsInSet(arr, ids)) {
-    // Circular kernels at the shared vertex — sized to span a round neck between face centres
     const r = bridge
       ? Math.max(1.2, Math.sqrt(j.scale) * 1.65)
       : Math.max(0.7, Math.sqrt(j.scale) * 1.05)
     out.push({ x: j.x, y: j.y, v: color, r })
   }
   return out
-}
-
-/** True circle subpath (two semicircle arcs) — round junction bridges, never square pads. */
-function filledCirclePath(cx: number, cy: number, r: number): string {
-  if (!(r > 0)) return ''
-  const rr = fmt(r)
-  return `M${fmt(cx + r)} ${fmt(cy)}A${rr} ${rr} 0 1 0 ${fmt(cx - r)} ${fmt(cy)}A${rr} ${rr} 0 1 0 ${fmt(cx + r)} ${fmt(cy)}Z`
-}
-
-/** Drop near-collinear vertices so shared-edge samples don't leave spurious silhouette kinks. */
-function simplifyNearCollinear(raw: Pt[], eps = 1e-4): Pt[] {
-  if (raw.length < 3) return raw.slice()
-  const out: Pt[] = []
-  const n = raw.length
-  for (let i = 0; i < n; i++) {
-    const a = raw[(i - 1 + n) % n]!
-    const b = raw[i]!
-    const c = raw[(i + 1) % n]!
-    const d1x = b.x - a.x
-    const d1y = b.y - a.y
-    const d2x = c.x - b.x
-    const d2y = c.y - b.y
-    const cross = d1x * d2y - d1y * d2x
-    const scale = Math.hypot(d1x, d1y) * Math.hypot(d2x, d2y)
-    if (scale > 1e-12 && Math.abs(cross) > eps * scale) out.push(b)
-  }
-  return out.length >= 3 ? out : raw.slice()
 }
 
 function pitchOfFaces(arr: Arrangement, ids: readonly number[]): number {
@@ -184,34 +157,40 @@ function pitchOfFaces(arr: Arrangement, ids: readonly number[]): number {
   return runs[Math.floor(runs.length / 2)]!
 }
 
-function exactFilletedMerge(
-  arr: Arrangement,
-  ids: readonly number[],
+function filletedLoops(
+  loops: Pt[][],
   fillet: { convex: number; concave: number },
+  pitch: number,
   chamfer: boolean,
 ): string {
-  const list = [...ids]
-  if (fillet.convex <= 0 && fillet.concave <= 0) return arr.merge(list)
-  const pitch = pitchOfFaces(arr, list)
+  if (fillet.convex <= 0 && fillet.concave <= 0) {
+    let d = ''
+    for (const loop of loops) {
+      if (loop.length < 3) continue
+      d += `M${loop.map((p) => `${p.x} ${p.y}`).join('L')}Z`
+    }
+    return d
+  }
   let d = ''
-  for (const loop of arr.mergeLoops(list)) {
+  for (const loop of loops) {
     if (loop.length < 3) continue
     d += emitFilletPath(
       [simplifyNearCollinear(loop)],
       fillet.convex * pitch,
       fillet.concave * pitch,
       chamfer,
-      { capArcRadius: true },
+      { constantRadius: true },
     )
   }
   return d
 }
 
 /**
- * Corner / corner-bridge silhouette.
+ * Outline / rounded-pixels silhouette for construction grids.
  *
- * Exact `mergeLoops` for painted faces (edges stay geometric). Vertex joins get **true circles** at
- * the shared point — round bridges, not square pads and not a face-melting raster.
+ * 1. Exact `mergeLoops` (straight / arc guide edges stay geometric)
+ * 2. Corner / corner-bridge: splice circular bridges into one loop at vertex junctions
+ * 3. Constant-radius circular fillets on every outer and inner corner (steel-shape look)
  */
 export function connectedOutlinePath(
   doc: Doc,
@@ -222,19 +201,21 @@ export function connectedOutlinePath(
 ): string {
   if (ids.length === 0) return ''
   const chamfer = doc.style.cornerStyle === 'chamfer'
-  // Exact edge unions first — cell faces stay geometric under every connectivity mode
-  let d = exactFilletedMerge(arr, ids, fillet, chamfer)
-  const junctions = junctionsInSet(arr, ids)
-  if (junctions.length === 0) return d
-
-  const bridge = doc.connectivity === 'corner-bridge'
   const pitch = pitchOfFaces(arr, ids)
-  for (const j of junctions) {
-    // Round disk: corner = thin pinch; bridge = concave-scaled circular neck
-    const r = bridge
-      ? Math.max(pitch * 0.12, Math.max(0.2, fillet.concave) * j.scale * 0.55)
-      : Math.max(pitch * 0.04, j.scale * 0.08)
-    d += filledCirclePath(j.x, j.y, r)
+  let loops = arr.mergeLoops(ids).map((l) => simplifyNearCollinear(l))
+  if (doc.connectivity !== 'edge') {
+    const junctions = junctionsInSet(arr, ids)
+    if (junctions.length > 0) {
+      const bridge = doc.connectivity === 'corner-bridge'
+      loops = fuseLoopsAtJunctions(loops, junctions, (j) =>
+        bridge
+          ? Math.max(pitch * 0.14, Math.max(0.2, fillet.concave) * j.scale * 0.55)
+          : Math.max(pitch * 0.05, j.scale * 0.1),
+      )
+    }
   }
-  return d
+  if (fillet.convex <= 0 && fillet.concave <= 0 && doc.connectivity === 'edge') {
+    return arr.merge(ids)
+  }
+  return filletedLoops(loops, fillet, pitch, chamfer)
 }

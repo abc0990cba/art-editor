@@ -34,8 +34,8 @@ behaviour as a first-class mode, while keeping lattice pixel paint unchanged.
   per-face pixel chips: solid fill with `style.radius` rounding, outline convex/concave fillets,
   metaball/contour kernels at **face centres** (plus corner-junction kernels), and silhouette
   extrude. Edge · corner · corner-bridge connectivity joins vertex-touching faces into one
-  silhouette; every connectivity mode keeps exact `mergeLoops` for painted faces so rhomb/custom
-  cells keep their geometry. Corner / corner-bridge add **circular** junction disks only — never
-  square pads or a full-face raster that melts cell edges. Concave silhouette fillets stay fully
-  circular at cell connections.
+  silhouette. Outline/pixels follow the pixel-grid “steel shape” model: exact `mergeLoops`, circular
+  bridges spliced into the loop at vertex junctions (corner / corner-bridge), then **constant-radius
+  circular fillets** on every outer and inner corner — adapting to triangles, hexes and acute
+  rhombi without raster-melting guide edges.
 - Dense grids can produce thousands of faces; arrangements are cached per basis for the session.
