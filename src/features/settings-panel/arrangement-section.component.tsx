@@ -68,13 +68,14 @@ function ParamSliders({
   const { t } = useI18n()
   // Hide wide/gutter/*Narrow when alt is off; hide step when alt is on.
   const altOn = (values['alt'] ?? 0) >= 0.5
-  const continuousOn = (values['cornerStyle'] ?? 0) >= 0.5
+  const continuousOn =
+    (values['cornerStyle'] ?? 0) >= 0.5 || (values['cellCornerStyle'] ?? 0) >= 0.5
   const hasAlt = defs.some((x) => x.id === 'alt')
   const narrowIds = new Set(['wide', 'gutter', 'innerNarrow', 'roundNarrow', 'cornerNarrow'])
   const visible = defs.filter((d) => {
     if (narrowIds.has(d.id)) return altOn || !hasAlt
     if (d.id === 'step' && hasAlt) return !altOn
-    // continuous intensity only when continuous corner style is on
+    // continuous intensity when any continuous corner mode is on
     if (d.id === 'smooth') return continuousOn
     // legacy circle-radius knobs stay hidden — inner/round/corner own the fill now
     if (d.id === 'radius' || d.id === 'radiusNarrow' || d.id === 'shape') return false

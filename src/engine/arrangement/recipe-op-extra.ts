@@ -1,4 +1,5 @@
 /** Extra Grid Author ops: waves, spirals, roses, stars, arcs, diamond / triangle lattices. */
+import { arcSampleCount, pathSampleCount } from './curve-sample.util.ts'
 import { BOARD, type Primitive } from './geometry.ts'
 import { parallels, seg } from './grids.ts'
 
@@ -18,7 +19,8 @@ export function waveGuides(o: {
   const angle = o.angle ?? 0
   const count = Math.max(1, Math.round(o.count ?? 5))
   const phase = ((o.phase ?? 0) * Math.PI) / 180
-  const samples = Math.max(24, Math.round(S / 4))
+  // arc-length ≈ board diagonal of the wave path; keep chords under CURVE_CHORD_TOL
+  const samples = pathSampleCount(S + amp * 2)
   const pitch = o.step ?? Math.max(8, (2 * amp) / Math.max(1, count - 1 || 1))
   const a = (angle * Math.PI) / 180
   const cos = Math.cos(a)
@@ -52,7 +54,8 @@ export function spiralGuides(o: {
   const cx = o.cx ?? C
   const cy = o.cy ?? C
   const phase = ((o.phase ?? 0) * Math.PI) / 180
-  const steps = Math.max(48, Math.round(turns * 48))
+  // spiral arc length ≈ π turns² spacing; denser than the old 48/turn
+  const steps = Math.max(96, Math.round(turns * 72))
   const out: Primitive[] = []
   let prev: [number, number] | null = null
   for (let i = 0; i <= steps; i++) {
@@ -77,7 +80,7 @@ export function roseGuides(o: {
   const radius = Math.max(8, o.radius)
   const cx = o.cx ?? C
   const cy = o.cy ?? C
-  const steps = Math.max(64, petals * 24)
+  const steps = Math.max(96, petals * 36)
   const out: Primitive[] = []
   let prev: [number, number] | null = null
   for (let i = 0; i <= steps; i++) {
@@ -131,7 +134,7 @@ export function arcGuides(o: {
   const out: Primitive[] = []
   for (let k = 1; k <= count; k++) {
     const r = k * step
-    const samples = Math.max(8, Math.round(sweep / 6))
+    const samples = arcSampleCount(r, sweepRad)
     let prev: [number, number] | null = null
     for (let i = 0; i <= samples; i++) {
       const a = phase0 + (i / samples) * sweepRad

@@ -137,6 +137,15 @@ const pSmooth = (def = 0.85): GridParamDef => ({
   step: 0.01,
   default: def,
 })
+/** 0 = circular cell-corner circles (default), 1 = CSS-like continuous cell corners. */
+const pCellCornerStyle = (def = 0): GridParamDef => ({
+  id: 'cellCornerStyle',
+  labelKey: 'arrangement.param.cellCornerStyle',
+  min: 0,
+  max: 1,
+  step: 1,
+  default: def,
+})
 /**
  * Cell corner-circle radius as a fraction of half the cell (0 = none, 1 = cell/2). Legacy absolute
  * board units (&gt; 1) still resolve at build time.
@@ -261,6 +270,7 @@ export interface TrackFillOpts {
   corner: number
   cornerNarrow: number
   smooth?: number
+  cellCornerStyle?: number
 }
 
 /**
@@ -287,6 +297,7 @@ export function trackCellFills(o: TrackFillOpts): Primitive[] {
           round: wideCell ? o.round : o.roundNarrow,
           corner: wideCell ? o.corner : o.cornerNarrow,
           smooth: o.smooth,
+          cellCornerStyle: o.cellCornerStyle,
         }),
       )
     }
@@ -512,6 +523,7 @@ export const GRIDS: GridDef[] = [
       pSmooth(0.85),
       pCorner(0.35),
       pCornerNarrow(0.2),
+      pCellCornerStyle(0),
     ],
     build: (p) => {
       const guides = tagRole(squareGuides(p), 'track')
@@ -526,6 +538,7 @@ export const GRIDS: GridDef[] = [
       const corner = p['corner'] ?? 0.35
       const cornerNarrow = p['cornerNarrow'] ?? 0.2
       const smooth = p['smooth'] ?? 0.85
+      const cellCornerStyle = p['cellCornerStyle'] ?? 0
       if ((p['alt'] ?? 0) >= 0.5) {
         return [
           ...guides,
@@ -540,6 +553,7 @@ export const GRIDS: GridDef[] = [
             corner,
             cornerNarrow,
             smooth,
+            cellCornerStyle,
           }),
         ]
       }
@@ -560,6 +574,7 @@ export const GRIDS: GridDef[] = [
               round,
               corner,
               smooth,
+              cellCornerStyle,
             }),
           )
         }

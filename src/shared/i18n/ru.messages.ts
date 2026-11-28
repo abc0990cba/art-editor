@@ -190,6 +190,7 @@ export const ru: Dict = {
   'arrangement.param.cornerStyle.round': 'Внутренний квадрат: круговые углы',
   'arrangement.param.cornerStyle.apple': 'Непрерывное (CSS-like) скругление внутреннего квадрата',
   'arrangement.param.smooth': 'Интенсивность непрерывного скругления',
+  'arrangement.param.cellCornerStyle': 'Непрерывные (CSS-like) углы ячеек',
   'arrangement.param.corner': 'Радиус угловых кругов',
   'arrangement.param.cornerNarrow': 'Радиус угловых кругов (узкая)',
   'arrangement.param.count': 'Количество',

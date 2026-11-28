@@ -525,7 +525,8 @@ export function buildArrangement(primitives: Primitive[], size = BOARD): Arrange
     const ci = eCirc[e]
     if (ci < 0) return
     const c = circles[ci]
-    const maxStep = 2 * Math.acos(Math.max(0, 1 - 0.01 / c.r))
+    // Tighter chord than the historical 0.01 so style-mode flatten (outline/extrude) stays smooth
+    const maxStep = 2 * Math.acos(Math.max(0, 1 - 0.003 / c.r))
     const n = Math.max(2, Math.ceil(eSpan[e] / maxStep))
     for (let k = 1; k < n; k++) {
       const f = k / n

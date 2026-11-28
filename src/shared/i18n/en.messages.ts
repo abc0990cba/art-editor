@@ -186,6 +186,7 @@ export const en = {
   'arrangement.param.cornerStyle.round': 'Inner square: circular corners',
   'arrangement.param.cornerStyle.apple': 'Continuous (CSS-like) corners on the inner square',
   'arrangement.param.smooth': 'Continuous corner intensity',
+  'arrangement.param.cellCornerStyle': 'Continuous (CSS-like) cell corners',
   'arrangement.param.corner': 'Corner circle radius',
   'arrangement.param.cornerNarrow': 'Corner circle radius (narrow)',
   'arrangement.param.count': 'Count',

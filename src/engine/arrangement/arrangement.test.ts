@@ -285,6 +285,18 @@ describe('arrangement grid params', () => {
       cornerStyle: 0,
     })
     expect(partial.some((g) => g.kind === 'circle' && g.role === 'center')).toBe(true)
+    // default cell corners stay circles; continuous cell mode emits segs instead
+    const cellCont = buildGrid('circles-in-squares', {
+      alt: 0,
+      step: 40,
+      inner: 0.5,
+      round: 0,
+      corner: 0.4,
+      cellCornerStyle: 1,
+      smooth: 0.9,
+    })
+    expect(cellCont.some((g) => g.kind === 'seg' && g.role === 'corner')).toBe(true)
+    expect(cellCont.filter((g) => g.kind === 'circle' && g.role === 'corner')).toHaveLength(0)
   })
 
   it('parses legacy string basis into layers with defaults', () => {
