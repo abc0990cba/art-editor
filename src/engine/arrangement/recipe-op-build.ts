@@ -130,6 +130,18 @@ function cellFillGuides(layer: Extract<RecipeOp, { op: 'cellFills' }>, p: GridPa
   const roundNarrow = num(p, 'roundNarrow', round)
   const corner = layer.corner ?? num(p, 'corner', 0.35)
   const cornerNarrow = num(p, 'cornerNarrow', 0.2)
+  const corners = {
+    tl: num(p, 'cornerTl', corner),
+    tr: num(p, 'cornerTr', corner),
+    br: num(p, 'cornerBr', corner),
+    bl: num(p, 'cornerBl', corner),
+  }
+  const cornersNarrow = {
+    tl: cornerNarrow,
+    tr: cornerNarrow,
+    br: cornerNarrow,
+    bl: cornerNarrow,
+  }
   const smooth = num(p, 'smooth', 0.85)
   const cellCornerStyle = num(p, 'cellCornerStyle', 0)
   const alt = layer.alt ?? num(p, 'alt', 0)
@@ -144,6 +156,8 @@ function cellFillGuides(layer: Extract<RecipeOp, { op: 'cellFills' }>, p: GridPa
       roundNarrow,
       corner,
       cornerNarrow,
+      corners,
+      cornersNarrow,
       smooth,
       cellCornerStyle,
     })
@@ -165,6 +179,7 @@ function cellFillGuides(layer: Extract<RecipeOp, { op: 'cellFills' }>, p: GridPa
           inner,
           round,
           corner,
+          corners,
           smooth,
           cellCornerStyle,
         }),

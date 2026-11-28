@@ -525,9 +525,9 @@ export function buildArrangement(primitives: Primitive[], size = BOARD): Arrange
     const ci = eCirc[e]
     if (ci < 0) return
     const c = circles[ci]
-    // Tighter chord than the historical 0.01 so style-mode flatten (outline/extrude) stays smooth
-    const maxStep = 2 * Math.acos(Math.max(0, 1 - 0.003 / c.r))
-    const n = Math.max(2, Math.ceil(eSpan[e] / maxStep))
+    // Chord ≤ ~0.003 board units so style-mode flatten (outline/extrude) never looks faceted
+    const maxStep = 2 * Math.acos(Math.max(0, 1 - 0.003 / Math.max(c.r, 1e-3)))
+    const n = Math.max(4, Math.ceil(eSpan[e] / maxStep))
     for (let k = 1; k < n; k++) {
       const f = k / n
       const ang = h & 1 ? eFrom[e] + eSpan[e] * (1 - f) : eFrom[e] + eSpan[e] * f

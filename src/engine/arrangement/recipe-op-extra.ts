@@ -1,5 +1,5 @@
 /** Extra Grid Author ops: waves, spirals, roses, stars, arcs, diamond / triangle lattices. */
-import { arcSampleCount, pathSampleCount } from './curve-sample.util.ts'
+import { arcSampleCount, waveSampleCount } from './curve-sample.util.ts'
 import { BOARD, type Primitive } from './geometry.ts'
 import { parallels, seg } from './grids.ts'
 
@@ -15,12 +15,12 @@ export function waveGuides(o: {
   step?: number
 }): Primitive[] {
   const amp = Math.max(1, o.amplitude)
-  const wl = Math.max(8, o.wavelength)
+  // allow short wavelengths; waveSampleCount densifies so the polyline stays smooth
+  const wl = Math.max(2, o.wavelength)
   const angle = o.angle ?? 0
   const count = Math.max(1, Math.round(o.count ?? 5))
   const phase = ((o.phase ?? 0) * Math.PI) / 180
-  // arc-length ≈ board diagonal of the wave path; keep chords under CURVE_CHORD_TOL
-  const samples = pathSampleCount(S + amp * 2)
+  const samples = waveSampleCount(S, wl, amp)
   const pitch = o.step ?? Math.max(8, (2 * amp) / Math.max(1, count - 1 || 1))
   const a = (angle * Math.PI) / 180
   const cos = Math.cos(a)

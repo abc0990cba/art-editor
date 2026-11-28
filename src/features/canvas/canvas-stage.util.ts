@@ -31,6 +31,11 @@ export interface DragState {
   end?: { x: number; y: number }
   last?: number
   removedLinks?: Set<number>
+  /**
+   * Pencil stroke lock: decided on the first cell of a draw drag — same colour as the live ink
+   * erases for the whole stroke; otherwise paints. Eraser tool ignores this.
+   */
+  inkMode?: 'paint' | 'erase'
   /** Move drag: snapshot of the selected cells [index, value, element id] plus last offset */
   moved?: [number, number, number][]
   dx?: number

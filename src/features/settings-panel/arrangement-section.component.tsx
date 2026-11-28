@@ -53,6 +53,10 @@ const UNIT_FRAC_IDS = new Set([
   'roundNarrow',
   'corner',
   'cornerNarrow',
+  'cornerTl',
+  'cornerTr',
+  'cornerBr',
+  'cornerBl',
   'smooth',
 ])
 
@@ -206,6 +210,88 @@ function ArrangementLibraryThumbs({
   )
 }
 
+function ArrangementUserGrids({
+  userGrids,
+  thumbCols,
+  onSelect,
+  onDelete,
+}: {
+  userGrids: readonly { id: string; name: string; baseId: string; params: Record<string, number> }[]
+  thumbCols: ArrangementThumbCols
+  onSelect: (baseId: string, params: Record<string, number>) => void
+  onDelete: (id: string) => void
+}) {
+  const { t } = useI18n()
+  if (userGrids.length === 0) return null
+  const gridClass = `grid ${THUMB_GRID[thumbCols]} gap-1.5`
+  const strokeW = THUMB_STROKE[thumbCols]
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-muted text-[10px]">{t('arrangement.userGrids')}</p>
+      <div className={gridClass}>
+        {userGrids.map((u) => (
+          <div
+            key={u.id}
+            className="bg-chip relative flex flex-col gap-1 rounded-md border border-transparent p-1.5"
+          >
+            <button
+              type="button"
+              title={u.name}
+              onClick={() => onSelect(u.baseId, u.params)}
+              className="flex flex-col gap-1 text-left"
+            >
+              <svg viewBox="0 0 240 240" className="text-muted aspect-square w-full" aria-hidden>
+                <path
+                  d={thumbPath(u.baseId, u.params)}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={strokeW}
+                />
+              </svg>
+              <span className="text-body truncate text-[9px] leading-tight">{u.name}</span>
+            </button>
+            <button
+              type="button"
+              className="text-muted hover:text-body absolute top-0.5 right-0.5 text-[9px]"
+              title={t('arrangement.deleteUser')}
+              onClick={() => onDelete(u.id)}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ArrangementSaveRow({ defaultName }: { defaultName: string }) {
+  const { t } = useI18n()
+  const saveArrangementUserGrid = useStore((s) => s.saveArrangementUserGrid)
+  const [saveName, setSaveName] = useState('')
+  return (
+    <div className="flex flex-wrap items-end gap-1.5">
+      <div className="min-w-0 flex-1">
+        <TextField
+          value={saveName}
+          placeholder={t('arrangement.saveName')}
+          onChange={setSaveName}
+        />
+      </div>
+      <button
+        type="button"
+        className="border-line bg-chip text-body hover:border-chip-line rounded-md border px-2 py-1 text-[10px]"
+        onClick={() => {
+          saveArrangementUserGrid(saveName || defaultName)
+          setSaveName('')
+        }}
+      >
+        {t('arrangement.saveUser')}
+      </button>
+    </div>
+  )
+}
+
 /** Grid library picker + live param editors for CreateX-style arrangement documents. */
 export function ArrangementSection() {
   const { t } = useI18n()
@@ -213,11 +299,9 @@ export function ArrangementSection() {
   const setArrangementGrid = useStore((s) => s.setArrangementGrid)
   const setArrangementParams = useStore((s) => s.setArrangementParams)
   const setArrangementBoardSize = useStore((s) => s.setArrangementBoardSize)
-  const saveArrangementUserGrid = useStore((s) => s.saveArrangementUserGrid)
   const deleteArrangementUserGrid = useStore((s) => s.deleteArrangementUserGrid)
   const thumbCols = useStore((s) => s.arrangementThumbCols)
   const setThumbCols = useStore((s) => s.setArrangementThumbCols)
-  const [saveName, setSaveName] = useState('')
   const draftRef = useRef<Record<string, number>>({})
   const [draftParams, setDraftParams] = useState<Record<string, number> | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -240,13 +324,15 @@ export function ArrangementSection() {
 
   const boardSize = boardSizeOf(arrangement)
   const def = gridById(current)
-  const userGrids = arrangement.userGrids ?? []
-  const gridClass = `grid ${THUMB_GRID[thumbCols]} gap-1.5`
-  const strokeW = THUMB_STROKE[thumbCols]
   const sliderValues = draftParams ?? params
 
   const patchParam = (id: string, v: number) => {
-    const next = { ...(draftParams ?? params), [id]: v }
+    // master `corner` mirrors onto the four per-corner knobs for one-shot edits
+    const mirrored =
+      id === 'corner'
+        ? { corner: v, cornerTl: v, cornerTr: v, cornerBr: v, cornerBl: v }
+        : { [id]: v }
+    const next = { ...(draftParams ?? params), ...mirrored }
     setDraftParams(next)
     draftRef.current = next
     if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -254,7 +340,19 @@ export function ArrangementSection() {
     const defn = def.params?.find((d) => d.id === id)
     const delay = defn && isBinaryParam(defn) ? 0 : 140
     debounceRef.current = setTimeout(() => {
-      setArrangementParams({ [id]: draftRef.current[id] ?? v })
+      const live = draftRef.current
+      if (id === 'corner') {
+        const c = live['corner'] ?? v
+        setArrangementParams({
+          corner: c,
+          cornerTl: live['cornerTl'] ?? c,
+          cornerTr: live['cornerTr'] ?? c,
+          cornerBr: live['cornerBr'] ?? c,
+          cornerBl: live['cornerBl'] ?? c,
+        })
+        return
+      }
+      setArrangementParams({ [id]: live[id] ?? v })
     }, delay)
   }
 
@@ -278,82 +376,23 @@ export function ArrangementSection() {
         onThumbCols={setThumbCols}
         onSelect={(id) => setArrangementGrid(id)}
       />
-
-      {userGrids.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <p className="text-muted text-[10px]">{t('arrangement.userGrids')}</p>
-          <div className={gridClass}>
-            {userGrids.map((u) => (
-              <div
-                key={u.id}
-                className="bg-chip relative flex flex-col gap-1 rounded-md border border-transparent p-1.5"
-              >
-                <button
-                  type="button"
-                  title={u.name}
-                  onClick={() => setArrangementGrid(u.baseId, u.params)}
-                  className="flex flex-col gap-1 text-left"
-                >
-                  <svg
-                    viewBox="0 0 240 240"
-                    className="text-muted aspect-square w-full"
-                    aria-hidden
-                  >
-                    <path
-                      d={thumbPath(u.baseId, u.params)}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={strokeW}
-                    />
-                  </svg>
-                  <span className="text-body truncate text-[9px] leading-tight">{u.name}</span>
-                </button>
-                <button
-                  type="button"
-                  className="text-muted hover:text-body absolute top-0.5 right-0.5 text-[9px]"
-                  title={t('arrangement.deleteUser')}
-                  onClick={() => deleteArrangementUserGrid(u.id)}
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
+      <ArrangementUserGrids
+        userGrids={arrangement.userGrids ?? []}
+        thumbCols={thumbCols}
+        onSelect={(baseId, p) => setArrangementGrid(baseId, p)}
+        onDelete={deleteArrangementUserGrid}
+      />
       <ArrangementRecipeLib
         currentId={current}
         onSelect={(id) => setArrangementGrid(id)}
         thumb={(id) => thumbPath(id)}
       />
-
       <p className="text-body text-[10px] font-medium">{def.name}</p>
       {def.params && def.params.length > 0 && (
         <ParamSliders defs={def.params} values={sliderValues} onChange={patchParam} />
       )}
-
       <GuideToneSliders gridId={current} />
-
-      <div className="flex flex-wrap items-end gap-1.5">
-        <div className="min-w-0 flex-1">
-          <TextField
-            value={saveName}
-            placeholder={t('arrangement.saveName')}
-            onChange={setSaveName}
-          />
-        </div>
-        <button
-          type="button"
-          className="border-line bg-chip text-body hover:border-chip-line rounded-md border px-2 py-1 text-[10px]"
-          onClick={() => {
-            saveArrangementUserGrid(saveName || def.name)
-            setSaveName('')
-          }}
-        >
-          {t('arrangement.saveUser')}
-        </button>
-      </div>
+      <ArrangementSaveRow defaultName={def.name} />
     </Section>
   )
 }

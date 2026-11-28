@@ -261,6 +261,7 @@ describe('arrangement grid params', () => {
     expect(centres.length).toBe(36)
     expect(centres.every((g) => g.kind === 'circle' && g.r === 20)).toBe(true)
     const corners = asCircle.filter((g) => g.kind === 'circle' && g.role === 'corner')
+    // `{ corner: 1 }` must drive all four per-corner knobs (not leave them at the 0.35 schema default)
     expect(corners.every((g) => g.kind === 'circle' && g.r === 20)).toBe(true)
     const continuous = buildGrid('circles-in-squares', {
       alt: 0,
@@ -297,6 +298,21 @@ describe('arrangement grid params', () => {
     })
     expect(cellCont.some((g) => g.kind === 'seg' && g.role === 'corner')).toBe(true)
     expect(cellCont.filter((g) => g.kind === 'circle' && g.role === 'corner')).toHaveLength(0)
+    // per-corner radii: only TL emits a circle when the other three are zero
+    const perCorner = buildGrid('circles-in-squares', {
+      alt: 0,
+      step: 40,
+      inner: 0.4,
+      round: 0,
+      corner: 0,
+      cornerTl: 0.5,
+      cornerTr: 0,
+      cornerBr: 0,
+      cornerBl: 0,
+      cellCornerStyle: 0,
+    })
+    const cornerCircles = perCorner.filter((g) => g.kind === 'circle' && g.role === 'corner')
+    expect(cornerCircles).toHaveLength(36) // 6×6 cells × 1 circle
   })
 
   it('parses legacy string basis into layers with defaults', () => {

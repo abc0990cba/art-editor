@@ -166,6 +166,39 @@ const pCornerNarrow = (def = 0.2): GridParamDef => ({
   step: 0.01,
   default: def,
 })
+/** Per-corner cell circle fractions (override the shared `corner` when edited). */
+const pCornerTl = (def = 0.35): GridParamDef => ({
+  id: 'cornerTl',
+  labelKey: 'arrangement.param.cornerTl',
+  min: 0,
+  max: 1,
+  step: 0.01,
+  default: def,
+})
+const pCornerTr = (def = 0.35): GridParamDef => ({
+  id: 'cornerTr',
+  labelKey: 'arrangement.param.cornerTr',
+  min: 0,
+  max: 1,
+  step: 0.01,
+  default: def,
+})
+const pCornerBr = (def = 0.35): GridParamDef => ({
+  id: 'cornerBr',
+  labelKey: 'arrangement.param.cornerBr',
+  min: 0,
+  max: 1,
+  step: 0.01,
+  default: def,
+})
+const pCornerBl = (def = 0.35): GridParamDef => ({
+  id: 'cornerBl',
+  labelKey: 'arrangement.param.cornerBl',
+  min: 0,
+  max: 1,
+  step: 0.01,
+  default: def,
+})
 const pCount = (def: number, max = 24): GridParamDef => ({
   id: 'count',
   labelKey: 'arrangement.param.count',
@@ -269,6 +302,8 @@ export interface TrackFillOpts {
   roundNarrow: number
   corner: number
   cornerNarrow: number
+  corners?: { tl: number; tr: number; br: number; bl: number }
+  cornersNarrow?: { tl: number; tr: number; br: number; bl: number }
   smooth?: number
   cellCornerStyle?: number
 }
@@ -296,6 +331,7 @@ export function trackCellFills(o: TrackFillOpts): Primitive[] {
           inner: wideCell ? o.inner : o.innerNarrow,
           round: wideCell ? o.round : o.roundNarrow,
           corner: wideCell ? o.corner : o.cornerNarrow,
+          corners: wideCell ? o.corners : o.cornersNarrow,
           smooth: o.smooth,
           cellCornerStyle: o.cellCornerStyle,
         }),
@@ -523,6 +559,10 @@ export const GRIDS: GridDef[] = [
       pSmooth(0.85),
       pCorner(0.35),
       pCornerNarrow(0.2),
+      pCornerTl(0.35),
+      pCornerTr(0.35),
+      pCornerBr(0.35),
+      pCornerBl(0.35),
       pCellCornerStyle(0),
     ],
     build: (p) => {
@@ -537,6 +577,18 @@ export const GRIDS: GridDef[] = [
       const roundNarrow = p['roundNarrow'] ?? round
       const corner = p['corner'] ?? 0.35
       const cornerNarrow = p['cornerNarrow'] ?? 0.2
+      const corners = {
+        tl: p['cornerTl'] ?? corner,
+        tr: p['cornerTr'] ?? corner,
+        br: p['cornerBr'] ?? corner,
+        bl: p['cornerBl'] ?? corner,
+      }
+      const cornersNarrow = {
+        tl: cornerNarrow,
+        tr: cornerNarrow,
+        br: cornerNarrow,
+        bl: cornerNarrow,
+      }
       const smooth = p['smooth'] ?? 0.85
       const cellCornerStyle = p['cellCornerStyle'] ?? 0
       if ((p['alt'] ?? 0) >= 0.5) {
@@ -552,6 +604,8 @@ export const GRIDS: GridDef[] = [
             roundNarrow,
             corner,
             cornerNarrow,
+            corners,
+            cornersNarrow,
             smooth,
             cellCornerStyle,
           }),
@@ -573,6 +627,7 @@ export const GRIDS: GridDef[] = [
               inner,
               round,
               corner,
+              corners,
               smooth,
               cellCornerStyle,
             }),
@@ -847,7 +902,16 @@ export function guideTonesForGrid(id: string): readonly GuideToneChannel[] {
 
 /** Resolve and clamp params for a library grid id. */
 export function paramsForGrid(id: string, raw?: GridParams): GridParams {
-  return resolveParams(gridById(id).params, raw)
+  const resolved = resolveParams(gridById(id).params, raw)
+  // Per-corner knobs inherit `corner` unless the caller overrode them explicitly — otherwise a
+  // lone `{ corner: 1 }` would leave cornerTl at the schema default (0.35) and look broken.
+  const shared = resolved['corner']
+  if (shared !== undefined) {
+    for (const k of ['cornerTl', 'cornerTr', 'cornerBr', 'cornerBl'] as const) {
+      if (!raw || raw[k] === undefined) resolved[k] = shared
+    }
+  }
+  return resolved
 }
 
 export function defaultsForGrid(id: string): GridParams {

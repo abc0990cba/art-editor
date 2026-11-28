@@ -90,22 +90,33 @@ interface RoundedRectOpts {
   samplesPerCorner?: number
 }
 
+export interface CornerRadii {
+  tl: number
+  tr: number
+  br: number
+  bl: number
+}
+
 /** Four circles at the arc centres of a circular rounded rect (tangent to the cell edges). */
 export function roundedRectCornerCircles(
   x: number,
   y: number,
   w: number,
   h: number,
-  corner: number,
+  corner: number | CornerRadii,
 ): Circ[] {
-  const r = clampCorner(w, h, corner)
-  if (r < 0.5) return []
-  return [
-    circle(x + r, y + r, r, 'corner'),
-    circle(x + w - r, y + r, r, 'corner'),
-    circle(x + w - r, y + h - r, r, 'corner'),
-    circle(x + r, y + h - r, r, 'corner'),
-  ]
+  const radii =
+    typeof corner === 'number' ? { tl: corner, tr: corner, br: corner, bl: corner } : corner
+  const tl = clampCorner(w, h, radii.tl)
+  const tr = clampCorner(w, h, radii.tr)
+  const br = clampCorner(w, h, radii.br)
+  const bl = clampCorner(w, h, radii.bl)
+  const out: Circ[] = []
+  if (tl >= 0.5) out.push(circle(x + tl, y + tl, tl, 'corner'))
+  if (tr >= 0.5) out.push(circle(x + w - tr, y + tr, tr, 'corner'))
+  if (br >= 0.5) out.push(circle(x + w - br, y + h - br, br, 'corner'))
+  if (bl >= 0.5) out.push(circle(x + bl, y + h - bl, bl, 'corner'))
+  return out
 }
 
 /**
@@ -230,22 +241,61 @@ export function continuousCellCornerGuides(o: {
   y: number
   w: number
   h: number
-  corner: number
+  corner: number | CornerRadii
   smooth?: number
 }): Primitive[] {
-  const r = clampCorner(o.w, o.h, o.corner)
-  if (r < 0.5) return []
-  const s = Math.min(1, Math.max(0, o.smooth ?? 0.85))
-  const samples = continuousCornerSampleCount(r, s)
   const { x, y, w, h } = o
+  const radii =
+    typeof o.corner === 'number'
+      ? { tl: o.corner, tr: o.corner, br: o.corner, bl: o.corner }
+      : o.corner
+  const s = Math.min(1, Math.max(0, o.smooth ?? 0.85))
   const corners: CornerSample[] = [
-    { ox: x + w, oy: y, inX: 1, inY: 0, outX: 0, outY: 1, r, smooth: s, samples },
-    { ox: x + w, oy: y + h, inX: 0, inY: 1, outX: -1, outY: 0, r, smooth: s, samples },
-    { ox: x, oy: y + h, inX: -1, inY: 0, outX: 0, outY: -1, r, smooth: s, samples },
-    { ox: x, oy: y, inX: 0, inY: -1, outX: 1, outY: 0, r, smooth: s, samples },
+    {
+      ox: x + w,
+      oy: y,
+      inX: 1,
+      inY: 0,
+      outX: 0,
+      outY: 1,
+      r: clampCorner(w, h, radii.tr),
+      smooth: s,
+    },
+    {
+      ox: x + w,
+      oy: y + h,
+      inX: 0,
+      inY: 1,
+      outX: -1,
+      outY: 0,
+      r: clampCorner(w, h, radii.br),
+      smooth: s,
+    },
+    {
+      ox: x,
+      oy: y + h,
+      inX: -1,
+      inY: 0,
+      outX: 0,
+      outY: -1,
+      r: clampCorner(w, h, radii.bl),
+      smooth: s,
+    },
+    {
+      ox: x,
+      oy: y,
+      inX: 0,
+      inY: -1,
+      outX: 1,
+      outY: 0,
+      r: clampCorner(w, h, radii.tl),
+      smooth: s,
+    },
   ]
   const out: Primitive[] = []
   for (const c of corners) {
+    if (c.r < 0.5) continue
+    c.samples = continuousCornerSampleCount(c.r, s)
     const pts = sampleContinuousCorner(c)
     for (let i = 0; i + 1 < pts.length; i++) {
       const a = pts[i]!
@@ -289,9 +339,11 @@ export interface CellFillOpts {
   round: number
   /**
    * Cell corner-circle radius as a 0..1 fraction of half the cell (1 → cell/2). Legacy board-unit
-   * values (&gt; 1) are accepted and normalised.
+   * values (&gt; 1) are accepted and normalised. Used when per-corner overrides are absent.
    */
   corner: number
+  /** Optional per-corner fractions (0..1 of half-cell); fall back to `corner` when omitted. */
+  corners?: Partial<CornerRadii>
   /** Continuous-corner intensity when `shape === 2` (0 ≈ circular, 1 ≈ fuller CSS continuous). */
   smooth?: number
   /**
@@ -338,8 +390,17 @@ export function cellFillPrimitives(o: CellFillOpts): Primitive[] {
   }
 
   // Cell-level corners — default stays true circles; optional continuous curves.
-  const cr = unitFraction(o.corner, cellMin / 2) * (cellMin / 2)
-  if (cr >= 0.5) {
+  const halfCell = cellMin / 2
+  const baseFrac = unitFraction(o.corner, halfCell)
+  const frac = (key: keyof CornerRadii) =>
+    o.corners?.[key] === undefined ? baseFrac : unitFraction(o.corners[key]!, halfCell)
+  const abs: CornerRadii = {
+    tl: frac('tl') * halfCell,
+    tr: frac('tr') * halfCell,
+    br: frac('br') * halfCell,
+    bl: frac('bl') * halfCell,
+  }
+  if (abs.tl >= 0.5 || abs.tr >= 0.5 || abs.br >= 0.5 || abs.bl >= 0.5) {
     if ((o.cellCornerStyle ?? 0) >= 0.5) {
       out.push(
         ...continuousCellCornerGuides({
@@ -347,12 +408,12 @@ export function cellFillPrimitives(o: CellFillOpts): Primitive[] {
           y: o.y,
           w: o.w,
           h: o.h,
-          corner: cr,
+          corner: abs,
           smooth,
         }),
       )
     } else {
-      out.push(...roundedRectCornerCircles(o.x, o.y, o.w, o.h, cr))
+      out.push(...roundedRectCornerCircles(o.x, o.y, o.w, o.h, abs))
     }
   }
   return out

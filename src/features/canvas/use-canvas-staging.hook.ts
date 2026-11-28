@@ -274,13 +274,29 @@ export function useCanvasStaging({
         // stroke previews in its real color instead of palette[0]
         st.palette = [...doc.palette, color.toLowerCase()]
       }
+      // Pencil same-colour toggle: first hit of the stroke decides paint vs erase for the drag
+      if (
+        !erase &&
+        dragState.kind === 'draw' &&
+        dragState.inkMode === undefined &&
+        idxs.length > 0
+      ) {
+        const seed = idxs[0]!
+        let live = doc.cells[seed] ?? 0
+        if (st.cells.has(seed)) {
+          const staged = st.cells.get(seed)
+          live = staged === null || staged === undefined ? 0 : staged
+        }
+        dragState.inkMode = live === v && v > 0 ? 'erase' : 'paint'
+      }
+      const doErase = erase || dragState.inkMode === 'erase'
       for (const idx of idxs) {
-        st.cells.set(idx, erase ? null : v)
-        if (!erase) st.objs!.set(idx, PENDING_OBJ)
+        st.cells.set(idx, doErase ? null : v)
+        if (!doErase) st.objs!.set(idx, PENDING_OBJ)
       }
       const delta = frameDeltaRef.current
       if (delta) for (const idx of idxs) delta.push(idx)
-      if (erase && pDoc && doc.links.length > 0) {
+      if (doErase && pDoc && doc.links.length > 0) {
         const hit = (0.5 + doc.connectorWidth / 2) ** 2
         doc.links.forEach((l, i) => {
           if (!dragState.removedLinks!.has(i) && linkDistSq(l, pDoc) < hit) {
@@ -292,7 +308,16 @@ export function useCanvasStaging({
       scheduleStaging()
       return idxs.length
     },
-    [isSquare, grid, colorValueFor, color, doc.links, doc.connectorWidth, scheduleStaging],
+    [
+      isSquare,
+      grid,
+      colorValueFor,
+      color,
+      doc.cells,
+      doc.links,
+      doc.connectorWidth,
+      scheduleStaging,
+    ],
   )
 
   /**
