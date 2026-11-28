@@ -128,13 +128,14 @@ function cellFillGuides(layer: Extract<RecipeOp, { op: 'cellFills' }>, p: GridPa
   const innerNarrow = num(p, 'innerNarrow', inner)
   const round = num(p, 'round', 0)
   const roundNarrow = num(p, 'roundNarrow', round)
-  const corner = layer.corner ?? num(p, 'corner', 8)
-  const cornerNarrow = num(p, 'cornerNarrow', 3)
+  const corner = layer.corner ?? num(p, 'corner', 0.35)
+  const cornerNarrow = num(p, 'cornerNarrow', 0.2)
+  const smooth = num(p, 'smooth', 0.85)
   const alt = layer.alt ?? num(p, 'alt', 0)
   if (alt >= 0.5) {
     return trackCellFills({
-      wide: layer.wide ?? num(p, 'wide', 24),
-      gutter: layer.gutter ?? num(p, 'gutter', 10),
+      wide: layer.wide ?? num(p, 'wide', 28),
+      gutter: layer.gutter ?? num(p, 'gutter', 12),
       shape: fillShape,
       inner,
       innerNarrow,
@@ -142,6 +143,7 @@ function cellFillGuides(layer: Extract<RecipeOp, { op: 'cellFills' }>, p: GridPa
       roundNarrow,
       corner,
       cornerNarrow,
+      smooth,
     })
   }
   const step = layer.step ?? num(p, 'step', 20)
@@ -151,7 +153,9 @@ function cellFillGuides(layer: Extract<RecipeOp, { op: 'cellFills' }>, p: GridPa
       const w = Math.min(step, S - x)
       const h = Math.min(step, S - y)
       if (w < 1 || h < 1) continue
-      out.push(...cellFillPrimitives({ x, y, w, h, shape: fillShape, inner, round, corner }))
+      out.push(
+        ...cellFillPrimitives({ x, y, w, h, shape: fillShape, inner, round, corner, smooth }),
+      )
     }
   }
   return out

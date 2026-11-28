@@ -41,10 +41,10 @@ const C = S / 2
 const SQRT3 = Math.sqrt(3)
 const FAR = S * 4
 
-const pStep = (def: number, max = 80): GridParamDef => ({
+const pStep = (def: number, max = 80, min = 5): GridParamDef => ({
   id: 'step',
   labelKey: 'arrangement.param.step',
-  min: 5,
+  min,
   max,
   step: 1,
   default: def,
@@ -99,24 +99,27 @@ const pInnerNarrow = (def = 0.85): GridParamDef => ({
   step: 0.01,
   default: def,
 })
-/** Corner radius of the inner square (board units). */
-const pRound = (def = 0, max = 80): GridParamDef => ({
+/**
+ * Inner-square corner rounding as a fraction of half the inner side (0 = sharp, 1 = full circle).
+ * Legacy board-unit values (&gt; 1) still resolve correctly at build time.
+ */
+const pRound = (def = 0): GridParamDef => ({
   id: 'round',
   labelKey: 'arrangement.param.round',
   min: 0,
-  max,
-  step: 0.5,
+  max: 1,
+  step: 0.01,
   default: def,
 })
-const pRoundNarrow = (def = 0, max = 80): GridParamDef => ({
+const pRoundNarrow = (def = 0): GridParamDef => ({
   id: 'roundNarrow',
   labelKey: 'arrangement.param.roundNarrow',
   min: 0,
-  max,
-  step: 0.5,
+  max: 1,
+  step: 0.01,
   default: def,
 })
-/** 0 = circular arcs on the inner square, 1 = apple / wapple continuous corners (checkbox). */
+/** 0 = circular arcs on the inner square, 1 = CSS-like continuous / squircle corners. */
 const pCornerStyle = (def = 0): GridParamDef => ({
   id: 'cornerStyle',
   labelKey: 'arrangement.param.cornerStyle.apple',
@@ -125,21 +128,33 @@ const pCornerStyle = (def = 0): GridParamDef => ({
   step: 1,
   default: def,
 })
-/** Cell corner-circle radius (board units); clamped to half the cell at build time. */
-const pCorner = (def: number, max = 80): GridParamDef => ({
+/** Continuous-corner intensity (only meaningful with cornerStyle = continuous). */
+const pSmooth = (def = 0.85): GridParamDef => ({
+  id: 'smooth',
+  labelKey: 'arrangement.param.smooth',
+  min: 0,
+  max: 1,
+  step: 0.01,
+  default: def,
+})
+/**
+ * Cell corner-circle radius as a fraction of half the cell (0 = none, 1 = cell/2). Legacy absolute
+ * board units (&gt; 1) still resolve at build time.
+ */
+const pCorner = (def = 0.35): GridParamDef => ({
   id: 'corner',
   labelKey: 'arrangement.param.corner',
   min: 0,
-  max,
-  step: 0.5,
+  max: 1,
+  step: 0.01,
   default: def,
 })
-const pCornerNarrow = (def: number, max = 80): GridParamDef => ({
+const pCornerNarrow = (def = 0.2): GridParamDef => ({
   id: 'cornerNarrow',
   labelKey: 'arrangement.param.cornerNarrow',
   min: 0,
-  max,
-  step: 0.5,
+  max: 1,
+  step: 0.01,
   default: def,
 })
 const pCount = (def: number, max = 24): GridParamDef => ({
@@ -245,6 +260,7 @@ export interface TrackFillOpts {
   roundNarrow: number
   corner: number
   cornerNarrow: number
+  smooth?: number
 }
 
 /**
@@ -270,6 +286,7 @@ export function trackCellFills(o: TrackFillOpts): Primitive[] {
           inner: wideCell ? o.inner : o.innerNarrow,
           round: wideCell ? o.round : o.roundNarrow,
           corner: wideCell ? o.corner : o.cornerNarrow,
+          smooth: o.smooth,
         }),
       )
     }
@@ -483,35 +500,38 @@ export const GRIDS: GridDef[] = [
     guideTones: TONE_CIRCLES_IN_SQUARES,
     params: [
       pAlt(0),
-      pStep(20),
-      pWide(24),
-      pGutter(10),
-      pInner(0.85),
-      pInnerNarrow(0.85),
+      // min 10 keeps ≤24 cells/side on the 240 plate — remesh stays interactive
+      pStep(24, 48, 10),
+      pWide(28),
+      pGutter(12),
+      pInner(0.8),
+      pInnerNarrow(0.75),
       pRound(0),
       pRoundNarrow(0),
       pCornerStyle(0),
-      pCorner(8),
-      pCornerNarrow(3),
+      pSmooth(0.85),
+      pCorner(0.35),
+      pCornerNarrow(0.2),
     ],
     build: (p) => {
       const guides = tagRole(squareGuides(p), 'track')
-      // 0 = circular arcs on the inner square; 1 = wapple. Legacy shape=2 → wapple.
+      // 0 = circular arcs on the inner square; 1 = continuous. Legacy shape=2 → continuous.
       const wapple = Math.round(p['cornerStyle'] ?? 0) >= 1 || Math.round(p['shape'] ?? 0) >= 2
       const fillShape: CellFillShape = wapple ? 2 : 1
       // Legacy: when `inner` is absent, fall back to a near-full square (not a circle).
-      const inner = p['inner'] ?? 0.85
+      const inner = p['inner'] ?? 0.8
       const innerNarrow = p['innerNarrow'] ?? inner
       const round = p['round'] ?? 0
       const roundNarrow = p['roundNarrow'] ?? round
-      const corner = p['corner'] ?? 8
-      const cornerNarrow = p['cornerNarrow'] ?? 3
+      const corner = p['corner'] ?? 0.35
+      const cornerNarrow = p['cornerNarrow'] ?? 0.2
+      const smooth = p['smooth'] ?? 0.85
       if ((p['alt'] ?? 0) >= 0.5) {
         return [
           ...guides,
           ...trackCellFills({
-            wide: p['wide'] ?? 24,
-            gutter: p['gutter'] ?? 10,
+            wide: p['wide'] ?? 28,
+            gutter: p['gutter'] ?? 12,
             shape: fillShape,
             inner,
             innerNarrow,
@@ -519,10 +539,11 @@ export const GRIDS: GridDef[] = [
             roundNarrow,
             corner,
             cornerNarrow,
+            smooth,
           }),
         ]
       }
-      const cell = p['step'] ?? 20
+      const cell = Math.max(10, p['step'] ?? 24)
       const out: Primitive[] = [...guides]
       for (let y = 0; y < S; y += cell) {
         for (let x = 0; x < S; x += cell) {
@@ -538,6 +559,7 @@ export const GRIDS: GridDef[] = [
               inner,
               round,
               corner,
+              smooth,
             }),
           )
         }

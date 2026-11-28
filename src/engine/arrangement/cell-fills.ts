@@ -3,15 +3,15 @@
  *
  * Each cell gets two paint levels on top of the track/square borders:
  *
- * 1. Four corner circles — rounding between the cell border and the inner square (radius clamped to
- *    half the cell)
- * 2. One centred inner square — side from ~0 to the cell size, never outside the cell; its own corner
- *    radius rounds it to a circle or an Apple-like ("wapple") squircle
+ * 1. Four corner circles — rounding between the cell border and the inner square (radius up to half
+ *    the cell)
+ * 2. One centred inner square — side from ~0 to the cell size; its corner radius goes from sharp to a
+ *    full inscribed circle, with circular arcs or CSS-like continuous (squircle) corners
  */
 import { type Circ, type GuideRole, type Primitive, type Seg } from './geometry.ts'
 
 export type CellFillShape = 1 | 2
-/** 1 = circular arcs on the inner square, 2 = apple / continuous squircle */
+/** 1 = circular arcs on the inner square, 2 = continuous / CSS-like squircle */
 
 export type { GuideRole }
 
@@ -34,6 +34,17 @@ const circle = (cx: number, cy: number, r: number, role?: GuideRole): Circ => ({
 
 function clampCorner(w: number, h: number, r: number): number {
   return Math.min(Math.max(0, r), Math.min(w, h) / 2)
+}
+
+/**
+ * Map a knob to a unit fraction of `half`. Values in (0, 1] are fractions; values &gt; 1 are legacy
+ * board-units (pre-fraction sliders) and are divided by `half`.
+ */
+export function unitFraction(v: number, half: number): number {
+  if (!(Number.isFinite(v) && v > 0)) return 0
+  if (!(half > 1e-9)) return 0
+  if (v > 1) return Math.min(1, v / half)
+  return Math.min(1, v)
 }
 
 type Pt = [number, number]
@@ -62,10 +73,15 @@ interface CornerSample {
   samples: number
 }
 
+/**
+ * CSS-like continuous corner (squircle / Apple continuous). `smooth` 0 ≈ circular, 1 ≈ fuller
+ * continuous blend into the edges.
+ */
 function sampleContinuousCorner(c: CornerSample): Pt[] {
   const s = Math.min(1, Math.max(0, c.smooth))
-  const edge = c.r * (1 - s * 0.32)
-  const pull = c.r * (0.55 + 0.75 * s)
+  // edge inset shrinks as smooth grows so the curve eats more of the side (CSS continuous feel)
+  const edge = c.r * (1 - s * 0.42)
+  const pull = c.r * (0.52 + 0.95 * s)
   const start: Pt = [c.ox - c.inX * edge, c.oy - c.inY * edge]
   const end: Pt = [c.ox + c.outX * edge, c.oy + c.outY * edge]
   const cp1: Pt = [c.ox - c.inX * (edge - pull), c.oy - c.inY * (edge - pull)]
@@ -103,40 +119,44 @@ export function roundedRectCornerCircles(
   ]
 }
 
-/** Closed polyline: circular quarter-arcs at each corner (clockwise from top). */
-export function circularRoundedRectPoints(o: RoundedRectOpts): Pt[] {
-  const r = clampCorner(o.w, o.h, o.corner)
+/**
+ * Exact circular rounded rect as 4 edge segs + 4 corner circles (cheap for the arrangement mesher —
+ * no polyline arc samples).
+ */
+export function circularRoundedRectGuides(
+  o: { x: number; y: number; w: number; h: number; corner: number },
+  role: GuideRole,
+): Primitive[] {
   const { x, y, w, h } = o
+  const r = clampCorner(w, h, o.corner)
   if (r < 0.5) {
-    return [
-      [x, y],
-      [x + w, y],
-      [x + w, y + h],
-      [x, y + h],
-    ]
+    return polylineSegs(
+      [
+        [x, y],
+        [x + w, y],
+        [x + w, y + h],
+        [x, y + h],
+      ],
+      role,
+    )
   }
-  const n = o.samplesPerCorner ?? 10
-  const pts: Pt[] = []
-  const arc = (cx: number, cy: number, a0: number, a1: number) => {
-    for (let i = 1; i <= n; i++) {
-      const t = i / n
-      const a = a0 + (a1 - a0) * t
-      pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)])
-    }
+  const half = Math.min(w, h) / 2
+  if (r >= half - 1e-6) {
+    return [circle(x + w / 2, y + h / 2, half, role)]
   }
-  pts.push([x + r, y])
-  pts.push([x + w - r, y])
-  arc(x + w - r, y + r, -Math.PI / 2, 0)
-  pts.push([x + w, y + h - r])
-  arc(x + w - r, y + h - r, 0, Math.PI / 2)
-  pts.push([x + r, y + h])
-  arc(x + r, y + h - r, Math.PI / 2, Math.PI)
-  pts.push([x, y + r])
-  arc(x + r, y + r, Math.PI, (3 * Math.PI) / 2)
-  return pts
+  return [
+    seg(x + r, y, x + w - r, y, role),
+    seg(x + w, y + r, x + w, y + h - r, role),
+    seg(x + w - r, y + h, x + r, y + h, role),
+    seg(x, y + h - r, x, y + r, role),
+    circle(x + r, y + r, r, role),
+    circle(x + w - r, y + r, r, role),
+    circle(x + w - r, y + h - r, r, role),
+    circle(x + r, y + h - r, r, role),
+  ]
 }
 
-/** Closed polyline: Apple-like continuous rounded rect (clockwise from top). */
+/** Closed polyline: CSS-like continuous rounded rect (clockwise from top). */
 export function continuousRoundedRectPoints(o: RoundedRectOpts): Pt[] {
   const r = clampCorner(o.w, o.h, o.corner)
   const { x, y, w, h } = o
@@ -148,9 +168,10 @@ export function continuousRoundedRectPoints(o: RoundedRectOpts): Pt[] {
       [x, y + h],
     ]
   }
-  const s = Math.min(1, Math.max(0, o.smooth ?? 0.9))
-  const samples = o.samplesPerCorner ?? 12
-  const edge = r * (1 - s * 0.32)
+  const s = Math.min(1, Math.max(0, o.smooth ?? 0.85))
+  // 5–8 samples: enough for a smooth look without exploding the arrangement mesh
+  const samples = o.samplesPerCorner ?? Math.max(5, Math.min(8, 5 + Math.round(s * 3)))
+  const edge = r * (1 - s * 0.42)
   const pts: Pt[] = []
   pts.push([x + edge, y])
   pts.push([x + w - edge, y])
@@ -237,10 +258,18 @@ export interface CellFillOpts {
   shape: CellFillShape
   /** Inner square side as a fraction of min(w,h), 0..1 — stays inside the cell. */
   inner: number
-  /** Corner radius of the inner square (board units); max = half the inner side → circle. */
+  /**
+   * Inner-square corner rounding as a 0..1 fraction of half the inner side (1 → full circle).
+   * Legacy board-unit values (&gt; 1) are accepted and normalised.
+   */
   round: number
-  /** Cell corner-circle radius (board units); max = half the cell. */
+  /**
+   * Cell corner-circle radius as a 0..1 fraction of half the cell (1 → cell/2). Legacy board-unit
+   * values (&gt; 1) are accepted and normalised.
+   */
   corner: number
+  /** Continuous-corner intensity when `shape === 2` (0 ≈ circular, 1 ≈ fuller CSS continuous). */
+  smooth?: number
 }
 
 /**
@@ -258,31 +287,29 @@ export function cellFillPrimitives(o: CellFillOpts): Primitive[] {
     const ix = o.x + (o.w - side) / 2
     const iy = o.y + (o.h - side) / 2
     const half = side / 2
-    const r = Math.min(Math.max(0, o.round), half)
-    const cx = ix + half
-    const cy = iy + half
+    const r = unitFraction(o.round, half) * half
     if (r >= half - 1e-6) {
-      // Fully rounded → inscribed circle of the inner square.
-      out.push(circle(cx, cy, half, 'center'))
-    } else {
-      const opts: RoundedRectOpts = {
+      out.push(circle(ix + half, iy + half, half, 'center'))
+    } else if (o.shape >= 2) {
+      const smooth = Math.min(1, Math.max(0, o.smooth ?? 0.85))
+      const pts = continuousRoundedRectPoints({
         x: ix,
         y: iy,
         w: side,
         h: side,
         corner: r,
-        samplesPerCorner: o.shape >= 2 ? 12 : 10,
-      }
-      const pts =
-        o.shape >= 2
-          ? continuousRoundedRectPoints({ ...opts, smooth: 0.9 })
-          : circularRoundedRectPoints(opts)
+        smooth,
+      })
       out.push(...polylineSegs(pts, 'center'))
+    } else {
+      out.push(
+        ...circularRoundedRectGuides({ x: ix, y: iy, w: side, h: side, corner: r }, 'center'),
+      )
     }
   }
 
-  // Cell-level corner circles — radius capped at half the cell.
-  const cr = Math.min(Math.max(0, o.corner), cellMin / 2)
+  // Cell-level corner circles — radius up to half the cell (fraction or legacy absolute).
+  const cr = unitFraction(o.corner, cellMin / 2) * (cellMin / 2)
   if (cr >= 0.5) out.push(...roundedRectCornerCircles(o.x, o.y, o.w, o.h, cr))
   return out
 }

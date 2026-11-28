@@ -200,15 +200,15 @@ describe('arrangement grid params', () => {
   it('accepts step and corner params for circles-in-squares', () => {
     clearArrangementCache()
     const fine = buildGrid('circles-in-squares', {
-      step: 15,
-      corner: 4,
+      step: 12,
+      corner: 0.4,
       inner: 0.8,
       round: 0,
       alt: 0,
     })
     const coarse = buildGrid('circles-in-squares', {
       step: 30,
-      corner: 12,
+      corner: 0.6,
       inner: 0.8,
       round: 0,
       alt: 0,
@@ -234,8 +234,8 @@ describe('arrangement grid params', () => {
       gutter: 10,
       inner: 0.8,
       round: 0,
-      corner: 12,
-      cornerNarrow: 3,
+      corner: 0.5,
+      cornerNarrow: 0.25,
       step: 20,
     })
     // every track cell (incl. corridors) → inner square outline + up to 4 corner circles
@@ -246,32 +246,45 @@ describe('arrangement grid params', () => {
     expect(guides.some((g) => g.role === 'track')).toBe(true)
   })
 
-  it('full inner rounding becomes a circle; wapple stays a polyline; corner circles capped', () => {
+  it('full inner rounding becomes a circle; continuous stays a polyline; corner max is half cell', () => {
     clearArrangementCache()
     const asCircle = buildGrid('circles-in-squares', {
       alt: 0,
       step: 40,
       inner: 1,
-      round: 20,
-      corner: 20,
+      round: 1,
+      corner: 1,
       cornerStyle: 0,
     })
     const centres = asCircle.filter((g) => g.kind === 'circle' && g.role === 'center')
     // 240/40 = 6 cells per side → 36 inscribed centre circles (side 40 → r 20)
     expect(centres.length).toBe(36)
     expect(centres.every((g) => g.kind === 'circle' && g.r === 20)).toBe(true)
-    const apple = buildGrid('circles-in-squares', {
+    const corners = asCircle.filter((g) => g.kind === 'circle' && g.role === 'corner')
+    expect(corners.every((g) => g.kind === 'circle' && g.r === 20)).toBe(true)
+    const continuous = buildGrid('circles-in-squares', {
       alt: 0,
       step: 40,
       inner: 0.8,
-      round: 8,
-      corner: 12,
+      round: 0.45,
+      corner: 0.5,
       cornerStyle: 1,
+      smooth: 0.9,
     })
-    expect(apple.some((g) => g.kind === 'seg' && g.role === 'center')).toBe(true)
-    expect(apple.filter((g) => g.kind === 'circle' && g.role === 'corner').length).toBeGreaterThan(
-      0,
-    )
+    expect(continuous.some((g) => g.kind === 'seg' && g.role === 'center')).toBe(true)
+    expect(
+      continuous.filter((g) => g.kind === 'circle' && g.role === 'corner').length,
+    ).toBeGreaterThan(0)
+    // circular partial rounding uses exact corner circles (not polyline samples)
+    const partial = buildGrid('circles-in-squares', {
+      alt: 0,
+      step: 40,
+      inner: 0.8,
+      round: 0.35,
+      corner: 0,
+      cornerStyle: 0,
+    })
+    expect(partial.some((g) => g.kind === 'circle' && g.role === 'center')).toBe(true)
   })
 
   it('parses legacy string basis into layers with defaults', () => {

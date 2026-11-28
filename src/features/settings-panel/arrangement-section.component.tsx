@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   arrangementGuidePrimitives,
@@ -46,6 +46,16 @@ function thumbPath(gridId: string, params?: Record<string, number>): string {
   )
 }
 
+const UNIT_FRAC_IDS = new Set([
+  'inner',
+  'innerNarrow',
+  'round',
+  'roundNarrow',
+  'corner',
+  'cornerNarrow',
+  'smooth',
+])
+
 function ParamSliders({
   defs,
   values,
@@ -58,16 +68,20 @@ function ParamSliders({
   const { t } = useI18n()
   // Hide wide/gutter/*Narrow when alt is off; hide step when alt is on.
   const altOn = (values['alt'] ?? 0) >= 0.5
+  const continuousOn = (values['cornerStyle'] ?? 0) >= 0.5
   const hasAlt = defs.some((x) => x.id === 'alt')
   const narrowIds = new Set(['wide', 'gutter', 'innerNarrow', 'roundNarrow', 'cornerNarrow'])
   const visible = defs.filter((d) => {
     if (narrowIds.has(d.id)) return altOn || !hasAlt
     if (d.id === 'step' && hasAlt) return !altOn
+    // continuous intensity only when continuous corner style is on
+    if (d.id === 'smooth') return continuousOn
     // legacy circle-radius knobs stay hidden — inner/round/corner own the fill now
     if (d.id === 'radius' || d.id === 'radiusNarrow' || d.id === 'shape') return false
     return true
   })
   const labelFor = (d: GridParamDef): string => t(d.labelKey as 'arrangement.param.step')
+  const pct = (v: number) => `${Math.round(v * 100)}%`
   return (
     <div className="flex flex-col gap-1.5">
       {visible.map((d) =>
@@ -87,6 +101,7 @@ function ParamSliders({
             max={d.max}
             step={d.step}
             int={d.step >= 1}
+            display={UNIT_FRAC_IDS.has(d.id) ? pct : undefined}
             onChange={(v) => onChange(d.id, v)}
           />
         ),
@@ -202,15 +217,45 @@ export function ArrangementSection() {
   const thumbCols = useStore((s) => s.arrangementThumbCols)
   const setThumbCols = useStore((s) => s.setArrangementThumbCols)
   const [saveName, setSaveName] = useState('')
-  if (!isArrangementDoc(doc) || !doc.arrangement) return null
+  const draftRef = useRef<Record<string, number>>({})
+  const [draftParams, setDraftParams] = useState<Record<string, number> | null>(null)
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const current = doc.arrangement.gridId
-  const params = doc.arrangement.params
-  const boardSize = boardSizeOf(doc.arrangement)
+  const arrangement = isArrangementDoc(doc) ? doc.arrangement : undefined
+  const current = arrangement?.gridId ?? ''
+  const params = arrangement?.params ?? {}
+  const paramKey = Object.keys(params)
+    .sort()
+    .map((k) => `${k}=${params[k]}`)
+    .join(',')
+
+  useEffect(() => {
+    setDraftParams(null)
+    draftRef.current = {}
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+  }, [current, paramKey])
+
+  if (!arrangement) return null
+
+  const boardSize = boardSizeOf(arrangement)
   const def = gridById(current)
-  const userGrids = doc.arrangement.userGrids ?? []
+  const userGrids = arrangement.userGrids ?? []
   const gridClass = `grid ${THUMB_GRID[thumbCols]} gap-1.5`
   const strokeW = THUMB_STROKE[thumbCols]
+  const sliderValues = draftParams ?? params
+
+  const patchParam = (id: string, v: number) => {
+    const next = { ...(draftParams ?? params), [id]: v }
+    setDraftParams(next)
+    draftRef.current = next
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    // binary toggles commit immediately; sliders wait so drag remesh stays responsive
+    const defn = def.params?.find((d) => d.id === id)
+    const delay = defn && isBinaryParam(defn) ? 0 : 140
+    debounceRef.current = setTimeout(() => {
+      setArrangementParams({ [id]: draftRef.current[id] ?? v })
+    }, delay)
+  }
 
   return (
     <Section title={t('arrangement.section')} icon="canvas">
@@ -284,11 +329,7 @@ export function ArrangementSection() {
 
       <p className="text-body text-[10px] font-medium">{def.name}</p>
       {def.params && def.params.length > 0 && (
-        <ParamSliders
-          defs={def.params}
-          values={params}
-          onChange={(id, v) => setArrangementParams({ [id]: v })}
-        />
+        <ParamSliders defs={def.params} values={sliderValues} onChange={patchParam} />
       )}
 
       <GuideToneSliders gridId={current} />
