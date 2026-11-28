@@ -35,6 +35,7 @@ behaviour as a first-class mode, while keeping lattice pixel paint unchanged.
   metaball/contour kernels at **face centres** (plus corner-junction kernels), and silhouette
   extrude. Edge · corner · corner-bridge connectivity joins vertex-touching faces into one
   silhouette; every connectivity mode keeps exact `mergeLoops` for painted faces so rhomb/custom
-  cells keep their geometry. Corner / corner-bridge add junction pads only — never a full-face
-  raster that melts cell edges.
+  cells keep their geometry. Corner / corner-bridge add **circular** junction disks only — never
+  square pads or a full-face raster that melts cell edges. Concave silhouette fillets stay fully
+  circular at cell connections.
 - Dense grids can produce thousands of faces; arrangements are cached per basis for the session.

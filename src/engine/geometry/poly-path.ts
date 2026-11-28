@@ -149,9 +149,10 @@ function planFillets(
     const cross = d1.x * d2.y - d1.y * d2.x
     const r = radiusFor(Math.sign(cross) === convexSign)
     let t = Math.min(r, runOf[j] / 2, runOf[(j - 1 + corners.length) % corners.length] / 2)
-    // Optional: keep arc radius R = t/tan(θ/2) ≤ r so acute rhomb tips don't melt (90° unchanged).
-    // Off by default — hex "circle" presets rely on R > t at 60° turns.
-    if (capArcRadius && t > 0) {
+    const isConvex = Math.sign(cross) === convexSign
+    // Cap only outer (convex) tips so acute rhombi don't melt; concave connection dents keep a full
+    // circular fillet (R = t/tan(θ/2)) — the round join the user wants at cell connects.
+    if (capArcRadius && t > 0 && isConvex) {
       const dot = d1.x * d2.x + d1.y * d2.y
       const tanHalf = Math.abs(cross) / Math.max(1e-9, 1 + dot)
       t = Math.min(t, r * Math.min(1, tanHalf))

@@ -1,12 +1,13 @@
 /**
  * Face adjacency for construction grids: edge neighbours vs vertex-only (corner) junctions. Outline
- * joins corner-touching faces with exact face unions plus junction pads (no face raster).
+ * joins corner-touching faces with exact face unions plus circular junction disks (no face
+ * raster).
  */
 import type { Doc } from '../core/doc.ts'
 import type { Pt } from '../geometry/marching-squares.ts'
 import type { MetaballSource } from '../geometry/metaball-field.ts'
 import { emitFilletPath } from '../geometry/outline.ts'
-import { minCornerRun } from '../geometry/poly-path.ts'
+import { fmt, minCornerRun } from '../geometry/poly-path.ts'
 import type { Arrangement } from './geometry.ts'
 
 const SNAP = 1e6
@@ -133,12 +134,20 @@ export function connectivitySources(
   const bridge = connectivity === 'corner-bridge'
   const out: MetaballSource[] = []
   for (const j of junctionsInSet(arr, ids)) {
+    // Circular kernels at the shared vertex — sized to span a round neck between face centres
     const r = bridge
-      ? Math.max(0.75, Math.sqrt(j.scale) * 1.25)
-      : Math.max(0.5, Math.sqrt(j.scale) * 0.85)
+      ? Math.max(1.2, Math.sqrt(j.scale) * 1.65)
+      : Math.max(0.7, Math.sqrt(j.scale) * 1.05)
     out.push({ x: j.x, y: j.y, v: color, r })
   }
   return out
+}
+
+/** True circle subpath (two semicircle arcs) — round junction bridges, never square pads. */
+function filledCirclePath(cx: number, cy: number, r: number): string {
+  if (!(r > 0)) return ''
+  const rr = fmt(r)
+  return `M${fmt(cx + r)} ${fmt(cy)}A${rr} ${rr} 0 1 0 ${fmt(cx - r)} ${fmt(cy)}A${rr} ${rr} 0 1 0 ${fmt(cx + r)} ${fmt(cy)}Z`
 }
 
 /** Drop near-collinear vertices so shared-edge samples don't leave spurious silhouette kinks. */
@@ -201,9 +210,8 @@ function exactFilletedMerge(
 /**
  * Corner / corner-bridge silhouette.
  *
- * Always keeps exact `mergeLoops` geometry for painted faces (rhombi / triangles stay sharp).
- * Vertex joins are separate square pads at junctions — never a full-face raster that melts every
- * edge when Corner+Bridge is on.
+ * Exact `mergeLoops` for painted faces (edges stay geometric). Vertex joins get **true circles** at
+ * the shared point — round bridges, not square pads and not a face-melting raster.
  */
 export function connectedOutlinePath(
   doc: Doc,
@@ -222,20 +230,11 @@ export function connectedOutlinePath(
   const bridge = doc.connectivity === 'corner-bridge'
   const pitch = pitchOfFaces(arr, ids)
   for (const j of junctions) {
-    // corner: thin pinch through the shared vertex; bridge: concave-radius web (lattice parity)
-    const half = bridge
-      ? Math.max(pitch * 0.08, Math.max(0.15, fillet.concave) * j.scale * 0.5)
-      : Math.max(pitch * 0.025, j.scale * 0.05)
-    const sq: Pt[] = [
-      { x: j.x - half, y: j.y - half },
-      { x: j.x + half, y: j.y - half },
-      { x: j.x + half, y: j.y + half },
-      { x: j.x - half, y: j.y + half },
-    ]
-    // Pad is its own subpath: fill joins corner-touching cells without rewriting face edges
-    d += emitFilletPath([sq], fillet.convex * half, fillet.concave * half, chamfer, {
-      capArcRadius: true,
-    })
+    // Round disk: corner = thin pinch; bridge = concave-scaled circular neck
+    const r = bridge
+      ? Math.max(pitch * 0.12, Math.max(0.2, fillet.concave) * j.scale * 0.55)
+      : Math.max(pitch * 0.04, j.scale * 0.08)
+    d += filledCirclePath(j.x, j.y, r)
   }
   return d
 }

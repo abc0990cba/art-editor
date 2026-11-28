@@ -105,7 +105,7 @@ describe('arrangement style render (diamond / compound)', () => {
     expect(bridged[0]?.d).toEqual(outlinedEdge[0]?.d)
   })
 
-  it('Corner+Bridge adds junction pads without melting diagonal cell edges', () => {
+  it('Corner+Bridge adds circular junction disks without melting diagonal cell edges', () => {
     clearArrangementCache()
     const spec = defaultArrangementSpec('square')
     const dims = arrangementBufferDims(spec)
@@ -135,8 +135,9 @@ describe('arrangement style render (diamond / compound)', () => {
       ['#def'],
     )
     expect(edge[0]?.d).not.toEqual(bridged[0]?.d)
-    // Bridge adds a pad subpath; face geometry stays (edge path is a prefix of the bridged path)
+    // Face geometry stays; bridge appends a true circle (two equal-radius arcs)
     expect(bridged[0]?.d.startsWith(edge[0]!.d)).toBe(true)
     expect(bridged[0]!.d.length).toBeGreaterThan(edge[0]!.d.length)
+    expect(bridged[0]!.d.slice(edge[0]!.d.length)).toMatch(/A[\d.]+ [\d.]+ 0 1 0/)
   })
 })
