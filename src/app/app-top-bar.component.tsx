@@ -43,7 +43,7 @@ export function TopBar({
 }) {
   const { t } = useI18n()
   // vector and studio workspaces own their toolbars: the top bar shows identity only
-  const isWorkspaceOwned = kind === 'vector' || kind === 'svgart'
+  const isWorkspaceOwned = kind === 'vector' || kind === 'svgart' || kind === 'halftone'
   const importFileRef = useRef<HTMLInputElement>(null)
   const doc = useStore((s) => s.doc)
   const clear = useStore((s) => s.clear)

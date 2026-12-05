@@ -212,6 +212,28 @@ describe('project storage helpers', () => {
     expect(newProjectId()).not.toBe(newProjectId())
   })
 
+  it('normalizeProject upgrades halftone entries', () => {
+    const raw = {
+      id: 'h1',
+      name: 'Dots',
+      kind: 'halftone',
+      createdAt: 1,
+      updatedAt: 2,
+      thumbnail: '',
+      source: null,
+      sourceName: '',
+      params: { cellSize: 12 },
+      svg: '<svg/>',
+      stats: null,
+    }
+    const n = normalizeProject(raw)
+    expect(n?.kind).toBe('halftone')
+    if (n?.kind === 'halftone') {
+      expect(n.svg).toBe('<svg/>')
+      expect(n.source).toBeNull()
+    }
+  })
+
   it('rememberOpenedProject keeps the last id', () => {
     stubStorage()
     expect(lastOpenedProjectId()).toBeNull()

@@ -1,12 +1,12 @@
 # Architecture overview
 
-Ditherlab is a single-page web editor (React 19 + TypeScript + Vite) with three project kinds
-that share one app shell: **pixel** projects (cell grids rendered as vector paths), and two
-raster-to-vector workspaces — **vector** (image → traced SVG) and **gradient**
-(image → fitted SVG gradients). The core principle of the pixel editor is a single geometry
-pipeline: `buildGeometry(doc) → StyledPath[]` feeds canvas preview, PNG export and SVG export
-alike, so the vector output is exactly what the preview shows (see
-[render-pipeline.md](render-pipeline.md)).
+Ditherlab is a single-page web editor (React 19 + TypeScript + Vite) with five project kinds
+that share one app shell: **pixel** (cell grids rendered as vector paths), **vector** (image →
+traced SVG), **gradient** (image → fitted SVG gradients), **svgart** (authored SVG studio), and
+**halftone** (image → analytic vector marks: dots, ribbons, metaballs). The core principle of
+the pixel editor is a single geometry pipeline: `buildGeometry(doc) → StyledPath[]` feeds
+canvas preview, PNG export and SVG export alike (see [render-pipeline.md](render-pipeline.md)).
+Converter workspaces keep their own scenes and workers; they do not paint the pixel `Doc`.
 
 ## Layers
 
@@ -15,9 +15,9 @@ Five layers, enforced by dependency-cruiser (`.dependency-cruiser.cjs`), not by 
 ```mermaid
 flowchart TD
     APP["app — shell: router, top bar, workspace, bench harness"]
-    FEAT["features — vertical UI modules: canvas, tools, nodes-editor, layers,\nsettings-panel, glyph-editor, projects, export, import, vectorizer, gradient"]
+    FEAT["features — vertical UI modules: canvas, tools, nodes-editor, layers,\nsettings-panel, glyph-editor, projects, export, import, vectorizer, gradient, halftone, svgart"]
     SHARED["shared — ui primitives + vendored shadcn, lib utils, i18n"]
-    STATE["state — editor.store.ts: zustand + zundo, 16 slices"]
+    STATE["state — editor.store.ts: zustand + zundo, composed slices"]
     STOR["storage — IndexedDB persistence: projects, presets, brushes, glyph tiles"]
     ENG["engine — pure TS domain: doc, scene, geometry, shapes, grids, nodes, trace..."]
 

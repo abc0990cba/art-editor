@@ -34,6 +34,7 @@ in the folder carry short, prefix-free names because the folder already provides
 | [`demos/`](../../src/engine/demos/) | 20+ demo projects as pure `ProjectJSON` factories (landing art, home screen) | [`index.ts`](../../src/engine/demos/index.ts) |
 | [`nodes/`](../../src/engine/nodes/) | Procedural node graph: 11 node families, registry, evaluation with memoization | [`index.ts`](../../src/engine/nodes/index.ts) |
 | [`gradient/`](../../src/engine/gradient/) | Gradient fitting for vector workspaces: stop-color fitting, linear/radial solvers, layered composites | [`pipeline.ts`](../../src/engine/gradient/pipeline.ts) |
+| [`halftone/`](../../src/engine/halftone/) | Raster → analytic vector halftone: adaptive bounds, tone field, lattices/lines/stipple/quadtree, metaball merge, nonzero SVG | [`index.ts`](../../src/engine/halftone/index.ts) |
 | [`svgart/`](../../src/engine/svgart/) | SVG studio: authored vector scenes with stacked gradient paints, AI-safe serialization, light-baked templates | [`index.ts`](../../src/engine/svgart/index.ts) |
 | [`trace/`](../../src/engine/trace/) | Raster → SVG vectorizer (vtracer port): quantize → contours → curve fitting → mosaic | [`trace.ts`](../../src/engine/trace/trace.ts) |
 

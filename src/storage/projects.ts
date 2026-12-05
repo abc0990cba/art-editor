@@ -2,7 +2,7 @@ import type { ProjectJSON } from '../engine/core/project'
 import { normalizeScene, type SvgScene } from '../engine/svgart/index.ts'
 import { newId, openDb, reqToPromise } from './db'
 
-export type ProjectKind = 'pixel' | 'vector' | 'gradient' | 'svgart'
+export type ProjectKind = 'pixel' | 'vector' | 'gradient' | 'svgart' | 'halftone'
 
 /** Shared metadata of every library entry. */
 export interface ProjectBase {
@@ -49,11 +49,23 @@ export interface SvgArtProjectEntry extends ProjectBase {
   scene: SvgScene
 }
 
+/** A raster→vector halftone project: source bitmap, params, resulting SVG. */
+export interface HalftoneProjectEntry extends ProjectBase {
+  kind: 'halftone'
+  /** Raw RGBA source raster; null = the project awaits an import */
+  source: { width: number; height: number; data: ArrayBuffer } | null
+  sourceName: string
+  params: unknown
+  svg: string | null
+  stats: unknown
+}
+
 export type ProjectEntry =
   | PixelProjectEntry
   | VectorProjectEntry
   | GradientProjectEntry
   | SvgArtProjectEntry
+  | HalftoneProjectEntry
 
 const STORE = 'projects'
 
@@ -103,7 +115,7 @@ export function normalizeProject(raw: unknown): ProjectEntry | null {
     updatedAt: storedTime(r['updatedAt']),
     thumbnail: storedString(r['thumbnail']),
   }
-  if (r['kind'] === 'vector' || r['kind'] === 'gradient') {
+  if (r['kind'] === 'vector' || r['kind'] === 'gradient' || r['kind'] === 'halftone') {
     const kind = r['kind']
     return {
       ...base,
@@ -168,6 +180,26 @@ export function newSvgArtEntry(init: { name: string; scene: SvgScene }): SvgArtP
   return {
     id: newProjectId(),
     kind: 'svgart',
+    createdAt: now,
+    updatedAt: now,
+    thumbnail: '',
+    ...init,
+  }
+}
+
+/** Fresh halftone converter project (the creation dialog). */
+export function newHalftoneEntry(init: {
+  name: string
+  source: HalftoneProjectEntry['source']
+  sourceName: string
+  params: unknown
+  svg: string | null
+  stats: unknown
+}): HalftoneProjectEntry {
+  const now = Date.now()
+  return {
+    id: newProjectId(),
+    kind: 'halftone',
     createdAt: now,
     updatedAt: now,
     thumbnail: '',

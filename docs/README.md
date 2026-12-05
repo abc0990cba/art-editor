@@ -101,6 +101,7 @@ At OpenSpec archive time the `openspec-archive-change` flow adds one step: promo
 | [node-graph](modules/node-graph.md) | Procedural node engine + node editor | `engine/nodes/`, `features/nodes-editor/` |
 | [vectorizer](modules/vectorizer.md) | Raster→SVG tracing (vtracer port) + worker | `engine/trace/`, `features/vectorizer/` |
 | [gradient-workspace](modules/gradient-workspace.md) | Raster→SVG gradient fitting + worker | `engine/gradient/`, `features/gradient/` |
+| [halftone](modules/halftone.md) | Raster→analytic vector halftone + worker | `engine/halftone/`, `features/halftone/` |
 | [glyphs](modules/glyphs.md) | Glyph-tile dithering + glyph editor | `engine/glyph/`, `features/glyph-editor/` |
 | [palettes-and-presets](modules/palettes-and-presets.md) | Palettes, palette I/O, editor presets | `engine/color/`, `engine/presets/` |
 | [canvas-stage](modules/canvas-stage.md) | Render surface, staging loop, selection UI | `features/canvas/` |

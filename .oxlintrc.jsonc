@@ -1181,7 +1181,8 @@
   {
     "files": [
       "src/features/vectorizer/trace.worker.ts",
-      "src/features/gradient/gradient.worker.ts"
+      "src/features/gradient/gradient.worker.ts",
+      "src/features/halftone/halftone.worker.ts"
     ],
     "rules": {
       // dedicated-worker postMessage(message, transfer) has no targetOrigin parameter —

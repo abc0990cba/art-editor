@@ -20,6 +20,7 @@ import type {
 } from '../engine/core/doc.ts'
 import type { GlyphTileSet } from '../engine/glyph/tiles.ts'
 import type { GradientParams } from '../engine/gradient/params.ts'
+import type { HalftoneParams } from '../engine/halftone/index.ts'
 import type { ImportResult } from '../engine/import/index.ts'
 import type { ImportBitmap } from '../engine/import/index.ts'
 import type { Brush } from '../engine/paint/brush.ts'
@@ -32,6 +33,7 @@ import type { GlyphTileSetEntry } from '../storage/glyph-tiles.ts'
 import type { PresetEntry } from '../storage/presets.ts'
 import type { ProjectEntry, VectorProjectEntry } from '../storage/projects.ts'
 import type { GradientProjectEntry } from '../storage/projects.ts'
+import type { HalftoneProjectEntry } from '../storage/projects.ts'
 import type { SvgArtProjectEntry } from '../storage/projects.ts'
 import type { VectorPresetEntry } from '../storage/vector-presets.ts'
 import { createBrushesSlice } from './brushes.slice.ts'
@@ -40,6 +42,7 @@ import { createEffectSlice } from './effect.slice.ts'
 import { createFillSlice } from './fill.slice.ts'
 import { createGlyphSlice } from './glyph.slice.ts'
 import { createGradientSlice, type GradientResult, type GradientStatus } from './gradient.slice.ts'
+import { createHalftoneSlice, type HalftoneResult, type HalftoneStatus } from './halftone.slice.ts'
 import { createPaintSlice } from './paint.slice.ts'
 import { createPenSlice, type PenDraft } from './pen.slice.ts'
 import { createPresetsSlice } from './presets.slice.ts'
@@ -422,6 +425,19 @@ export interface State {
   setGradientResult: (result: GradientResult | null) => void
   setGradientStatus: (status: GradientStatus, error?: string | null) => void
   loadGradientEntry: (entry: GradientProjectEntry) => void
+  // halftone workspace (raster → vector marks; outside undo history)
+  halftoneSource: ImportBitmap | null
+  halftoneSourceName: string
+  halftoneParams: HalftoneParams
+  halftoneResult: HalftoneResult | null
+  halftoneStatus: HalftoneStatus
+  halftoneError: string | null
+  setHalftoneSource: (bitmap: ImportBitmap | null, name?: string) => void
+  patchHalftoneParams: (patch: Partial<HalftoneParams>) => void
+  applyHalftoneParams: (params: HalftoneParams) => void
+  setHalftoneResult: (result: HalftoneResult | null) => void
+  setHalftoneStatus: (status: HalftoneStatus, error?: string | null) => void
+  loadHalftoneEntry: (entry: HalftoneProjectEntry) => void
   // svgart studio workspace (authored vector scenes; the undo history carries the scene)
   svgartScene: SvgScene
   svgartSelection: SvgArtSelection
@@ -487,6 +503,7 @@ export const useStore = create<State>()(
       ...createVectorSlice({ set, get }),
       ...createVectorPresetsSlice({ set, get }),
       ...createGradientSlice({ set, get }),
+      ...createHalftoneSlice({ set, get }),
       ...createSvgArtSlice({ set, get }),
     }),
     temporalOptions,

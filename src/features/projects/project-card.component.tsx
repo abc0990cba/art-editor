@@ -122,7 +122,9 @@ export function ProjectCard({
         ? t('project.kind.gradient')
         : entry.kind === 'svgart'
           ? t('project.kind.svgart')
-          : t('project.kind.vector')
+          : entry.kind === 'halftone'
+            ? t('project.kind.halftone')
+            : t('project.kind.vector')
 
   return (
     <div className="bg-panel border-line hover:border-chip-line flex flex-col overflow-hidden rounded-lg border transition">

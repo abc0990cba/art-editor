@@ -9,8 +9,10 @@ import {
 } from 'react'
 
 import { deserialize } from '../engine/core/project.ts'
+import { canvasSizeFromBitmap, defaultCellSize } from '../engine/halftone/index.ts'
 import type { ImportBitmap } from '../engine/import/index.ts'
 import { GradientWorkspace } from '../features/gradient/gradient-workspace.component.tsx'
+import { HalftoneWorkspace } from '../features/halftone/halftone-workspace.component.tsx'
 import { ImportDialog } from '../features/import/import-dialog.component.tsx'
 import { SvgArtWorkspace } from '../features/svgart/svgart-workspace.component.tsx'
 import { VectorWorkspace } from '../features/vectorizer/vector-workspace.component.tsx'
@@ -19,6 +21,7 @@ import { decodeImageFile } from '../shared/lib/decode-image.util.ts'
 import { useStore } from '../state/editor.store.ts'
 import type {
   GradientProjectEntry,
+  HalftoneProjectEntry,
   PixelProjectEntry,
   SvgArtProjectEntry,
   VectorProjectEntry,
@@ -59,7 +62,16 @@ export function ProjectRoute(): ReactElement {
         const s = useStore.getState()
         if (s.boundEntry?.kind === 'vector') s.setVectorSource(bitmap, name)
         else if (s.boundEntry?.kind === 'gradient') s.setGradientSource(bitmap, name)
-        else if (s.boundEntry?.kind !== 'svgart') setImportBitmap(bitmap)
+        else if (s.boundEntry?.kind === 'halftone') {
+          s.setHalftoneSource(bitmap, name)
+          const size = canvasSizeFromBitmap(
+            bitmap.width,
+            bitmap.height,
+            s.halftoneParams.sampleResolution,
+          )
+          const cell = defaultCellSize(size.outputWidth, size.outputHeight)
+          s.patchHalftoneParams({ ...size, cellSize: cell, lineSpacing: cell })
+        } else if (s.boundEntry?.kind !== 'svgart') setImportBitmap(bitmap)
       })
       .catch(() => {
         /* not a decodable image — ignore */
@@ -95,6 +107,8 @@ export function ProjectRoute(): ReactElement {
           <VectorSurface entry={entry} />
         ) : entry.kind === 'gradient' ? (
           <GradientSurface entry={entry} />
+        ) : entry.kind === 'halftone' ? (
+          <HalftoneSurface entry={entry} />
         ) : entry.kind === 'svgart' ? (
           <SvgArtSurface entry={entry} />
         ) : (
@@ -148,6 +162,17 @@ function SvgArtSurface({ entry }: { entry: SvgArtProjectEntry }): ReactElement {
     loadSvgArtEntry(entry)
   }, [entry, loadSvgArtEntry])
   return <SvgArtWorkspace />
+}
+
+/** The halftone workspace: state restored from the project's converter session. */
+function HalftoneSurface({ entry }: { entry: HalftoneProjectEntry }): ReactElement {
+  const loadHalftoneEntry = useStore((s) => s.loadHalftoneEntry)
+  useLayoutEffect(() => {
+    const s = useStore.getState()
+    s.openProject(entry)
+    loadHalftoneEntry(entry)
+  }, [entry, loadHalftoneEntry])
+  return <HalftoneWorkspace />
 }
 
 /** The pixel surface: canvas area + mobile chrome, bound to the opened entry before first paint. */

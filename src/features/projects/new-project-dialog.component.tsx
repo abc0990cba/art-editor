@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react'
 
 import { serialize, type ProjectJSON } from '../../engine/core/project.ts'
+import { DEFAULT_HALFTONE_PARAMS } from '../../engine/halftone/index.ts'
 import { renderThumbnailDataURL } from '../../engine/output/png.ts'
 import { templateScene, type TemplateId } from '../../engine/svgart/index.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
@@ -9,6 +10,7 @@ import { Dialog, DialogContent, DialogTitle } from '../../shared/ui/shadcn/dialo
 import { useStore } from '../../state/editor.store.ts'
 import {
   newGradientEntry,
+  newHalftoneEntry,
   newProjectId,
   newSvgArtEntry,
   newVectorEntry,
@@ -18,7 +20,9 @@ import {
 } from '../../storage/projects.ts'
 import { ProjectDialog } from './project-dialog.component.tsx'
 
-type Kind = 'pixel' | 'vector' | 'gradient' | 'svgart'
+type MediaKind = 'vector' | 'gradient' | 'svgart' | 'halftone'
+
+type Kind = 'pixel' | 'vector' | 'gradient' | 'svgart' | 'halftone'
 
 /** Snapshot the (already applied) store document into a fresh pixel library entry. */
 async function createPixelEntry(onCreated: (id: string) => void | Promise<void>): Promise<void> {
@@ -80,7 +84,9 @@ export function NewProjectDialog({
       ? t('home.gradient.hint')
       : stage === 'svgart'
         ? t('home.svgart.hint')
-        : t('home.vector.hint')
+        : stage === 'halftone'
+          ? t('home.halftone.hint')
+          : t('home.vector.hint')
 
   return (
     <Dialog
@@ -127,7 +133,9 @@ export function NewProjectDialog({
                 placeholder={t('project.untitled')}
                 onChange={(e) => setName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') void createNamedEntry(stage, name, template, onCreated)
+                  if (e.key === 'Enter') {
+                    void createNamedEntry(stage as MediaKind, name, template, onCreated)
+                  }
                 }}
                 className={fieldClass}
               />
@@ -169,7 +177,7 @@ export function NewProjectDialog({
               </Button>
               <Button
                 type="button"
-                onClick={() => void createNamedEntry(stage, name, template, onCreated)}
+                onClick={() => void createNamedEntry(stage as MediaKind, name, template, onCreated)}
                 className="h-auto px-3 py-1.5 text-xs max-lg:min-h-11 max-lg:flex-1"
               >
                 {t('project.create')}
@@ -227,15 +235,32 @@ async function createSvgArtEntry(
   await onCreated(entry.id)
 }
 
+async function createHalftoneEntry(
+  rawName: string,
+  onCreated: (id: string) => void | Promise<void>,
+): Promise<void> {
+  const entry = newHalftoneEntry({
+    name: normalizeName(rawName),
+    source: null,
+    sourceName: '',
+    params: DEFAULT_HALFTONE_PARAMS,
+    svg: null,
+    stats: null,
+  })
+  await saveProject(entry)
+  await onCreated(entry.id)
+}
+
 /** Name-stage submit for all media kinds (pixel goes through the full project dialog). */
 function createNamedEntry(
-  kind: 'vector' | 'gradient' | 'svgart',
+  kind: MediaKind,
   rawName: string,
   template: TemplateId,
   onCreated: (id: string) => void | Promise<void>,
 ): Promise<void> {
   if (kind === 'gradient') return createGradientEntry(rawName, onCreated)
   if (kind === 'svgart') return createSvgArtEntry(rawName, template, onCreated)
+  if (kind === 'halftone') return createHalftoneEntry(rawName, onCreated)
   return createVectorEntry(rawName, onCreated)
 }
 
@@ -260,11 +285,7 @@ function PixelIcon(): ReactElement {
  * The media kinds: trace ones continue with a name and open on an import surface; the studio adds a
  * template picker.
  */
-function MediaKindOptions({
-  onPick,
-}: {
-  onPick: (kind: 'vector' | 'gradient' | 'svgart') => void
-}): ReactElement {
+function MediaKindOptions({ onPick }: { onPick: (kind: MediaKind) => void }): ReactElement {
   const { t } = useI18n()
   return (
     <>
@@ -287,6 +308,24 @@ function MediaKindOptions({
           </svg>
         }
         onPick={() => onPick('vector')}
+      />
+      <KindOption
+        title={t('project.kind.halftone')}
+        desc={t('home.halftone.desc')}
+        icon={
+          <svg viewBox="0 0 24 24" className="h-8 w-8" fill="currentColor" aria-hidden>
+            <circle cx="6" cy="6" r="2.2" />
+            <circle cx="12" cy="6" r="1.4" opacity=".75" />
+            <circle cx="18" cy="6" r="0.8" opacity=".45" />
+            <circle cx="6" cy="12" r="1.6" opacity=".8" />
+            <circle cx="12" cy="12" r="2.4" />
+            <circle cx="18" cy="12" r="1.2" opacity=".6" />
+            <circle cx="6" cy="18" r="0.9" opacity=".5" />
+            <circle cx="12" cy="18" r="1.7" opacity=".85" />
+            <circle cx="18" cy="18" r="2.1" />
+          </svg>
+        }
+        onPick={() => onPick('halftone')}
       />
       <KindOption
         title={t('project.kind.gradient')}
