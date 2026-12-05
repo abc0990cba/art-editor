@@ -119,6 +119,33 @@ function fillRadialLattice(
   }
 }
 
+/** Golden-angle (Vogel) spiral — Halftone Maker “phyllotaxis” packing. */
+function fillPhyllotaxisLattice(
+  push: PushFn,
+  opts: {
+    cx: number
+    cy: number
+    w: number
+    h: number
+    cell: number
+    angle: number
+    budget: number
+  },
+): void {
+  const { cx, cy, w, h, cell, angle, budget } = opts
+  const maxR = 0.5 * Math.hypot(w, h) + cell
+  const golden = Math.PI * (3 - Math.sqrt(5))
+  const angle0 = (angle * Math.PI) / 180
+  const count = Math.min(budget, Math.ceil((maxR / cell) ** 2) + 8)
+  const scale = cell * 0.55
+  for (let i = 0; i < count; i++) {
+    const r = scale * Math.sqrt(i)
+    if (r > maxR) break
+    const a = i * golden + angle0
+    push(cx + Math.cos(a) * r, cy + Math.sin(a) * r, cell * 0.5, cell * 0.5)
+  }
+}
+
 /** Lattice centres over the output canvas. `budget` caps the list (export vs draft). */
 export function buildLattice(
   params: HalftoneParams,
@@ -150,10 +177,15 @@ export function buildLattice(
     fillRadialLattice(push, { cx, cy, w, h, cell, angle: params.angle, budget })
     return out
   }
+  if (grid === 'phyllotaxis') {
+    fillPhyllotaxisLattice(push, { cx, cy, w, h, cell, angle: params.angle, budget })
+    return out
+  }
   if (grid === 'column') {
     fillRectLattice(push, { cx, cy, pad, colW: cell, rowH: cell * 0.55, budget })
     return out
   }
+  // square / ring (ring ribbons skip lattice) / line (ribbons skip lattice)
   fillRectLattice(push, { cx, cy, pad, colW: cell, rowH: cell, budget })
   return out
 }

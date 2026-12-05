@@ -36,6 +36,7 @@ export interface HalftoneBounds {
   threshold: Bound
   seed: Bound
   warp: Bound
+  cornerRound: Bound
   stippleCount: Bound
   quadtreeDepth: Bound
   /** Hard export mark ceiling used to raise cellSize.min */
@@ -81,6 +82,12 @@ export function estimateMarkCount(w: number, h: number, cell: number, grid: Half
     const along = Math.ceil(span / Math.max(c * 0.5, 1)) + 2
     return lines * along
   }
+  if (grid === 'ring') {
+    const rings = Math.ceil(span / (2 * c)) + 1
+    let n = 0
+    for (let r = 1; r <= rings; r++) n += Math.max(24, Math.floor((2 * Math.PI * r * c) / c))
+    return n
+  }
   if (grid === 'column') {
     const rowH = c * 0.55
     const cols = Math.ceil(span / c) + 2
@@ -98,6 +105,9 @@ export function estimateMarkCount(w: number, h: number, cell: number, grid: Half
     let n = 1
     for (let r = 1; r <= rings; r++) n += Math.max(6, Math.floor((2 * Math.PI * r * c) / c))
     return n
+  }
+  if (grid === 'phyllotaxis') {
+    return Math.ceil((span / (2 * c)) ** 2) + 8
   }
   const cols = Math.ceil(span / c) + 2
   const rows = Math.ceil(span / c) + 2
@@ -124,7 +134,7 @@ export function deriveHalftoneBounds(ctx: BoundsContext): HalftoneBounds {
   const longSide = Math.max(w, h)
   const sample = Math.max(64, Math.min(2048, ctx.sampleResolution || 900))
   const budget = ctx.markBudget ?? EXPORT_MARK_BUDGET
-  const floor = cellSizeFloor(w, h, ctx.grid === 'line' ? 'line' : ctx.grid, budget)
+  const floor = cellSizeFloor(w, h, ctx.grid, budget)
   const cellMax = Math.max(floor, shortSide / 4)
   const spacing = Math.max(1, ctx.cellSize || floor)
 
@@ -158,6 +168,7 @@ export function deriveHalftoneBounds(ctx: BoundsContext): HalftoneBounds {
     threshold: bound(0, 1, 0.01),
     seed: bound(0, 1_000_000, 1),
     warp: bound(0, 1, 0.01),
+    cornerRound: bound(0, 1, 0.01),
     stippleCount: bound(100, budget, 1),
     quadtreeDepth: bound(1, depthMax, 1),
     markBudget: budget,

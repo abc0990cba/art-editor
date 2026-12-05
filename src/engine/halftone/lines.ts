@@ -1,4 +1,4 @@
-/** Variable-width line ribbons: parallel axes, local half-width from ink, dropout gaps. */
+/** Variable-width line ribbons: parallel axes, local half-width from ink, dropout gaps, round caps. */
 
 import { valueNoise } from '../texture/core.ts'
 import type { HalftoneParams } from './params.ts'
@@ -87,34 +87,133 @@ export function buildLineRibbons(
         hw,
       })
     }
-    emitRuns({ samples, nx, ny, color, out, budget })
+    emitRuns({
+      samples,
+      nx,
+      ny,
+      ax,
+      ay,
+      cornerRound: params.cornerRound,
+      color,
+      out,
+      budget,
+    })
   }
   return out
 }
 
-/** Split continuous positive-hw runs into closed ribbon polygons. */
+/**
+ * Concentric ring ribbons (engraved circles). Width ∝ ink; `cornerRound` softens radial edges via
+ * extra samples / smoothed half-width.
+ */
+export function buildRingRibbons(
+  field: ToneField,
+  params: HalftoneParams,
+  color: string,
+  budget: number,
+): HalftonePrimitive[] {
+  const w = params.outputWidth
+  const h = params.outputHeight
+  const spacing = Math.max(1, params.cellSize)
+  const cx = w / 2
+  const cy = h / 2
+  const maxR = 0.5 * Math.hypot(w, h) + spacing
+  const rings = Math.ceil(maxR / spacing)
+  const out: HalftonePrimitive[] = []
+  const angle0 = (params.angle * Math.PI) / 180
+  const round = Math.max(0, Math.min(1, params.cornerRound))
+
+  for (let ri = 1; ri <= rings && out.length < budget; ri++) {
+    const radius = ri * spacing
+    const circ = 2 * Math.PI * radius
+    const segs = Math.max(24, Math.ceil(circ / Math.max(spacing * (0.45 - round * 0.15), 1.5)))
+    const samples: { x: number; y: number; hw: number; nx: number; ny: number }[] = []
+    for (let i = 0; i <= segs; i++) {
+      const a = angle0 + (i / segs) * Math.PI * 2
+      const cos = Math.cos(a)
+      const sin = Math.sin(a)
+      let x = cx + cos * radius
+      let y = cy + sin * radius
+      if (params.warp > 0) {
+        const n = valueNoise(x * 0.01, y * 0.01, params.seed) - 0.5
+        x += cos * n * params.warp * spacing * 2
+        y += sin * n * params.warp * spacing * 2
+      }
+      if (x < -spacing || y < -spacing || x > w + spacing || y > h + spacing) {
+        samples.push({ x, y, hw: -1, nx: cos, ny: sin })
+        continue
+      }
+      const ink = sampleInkAt(field, params, x, y)
+      const widthFrac = params.widthMin + (params.widthMax - params.widthMin) * ink
+      if (!(widthFrac >= params.dropout) || !Number.isFinite(widthFrac)) {
+        samples.push({ x, y, hw: -1, nx: cos, ny: sin })
+        continue
+      }
+      const hw = (widthFrac * spacing) / 2
+      samples.push({ x, y, hw: hw > 0 ? hw : -1, nx: cos, ny: sin })
+    }
+    emitRingRun({ samples, cornerRound: round, color, out, budget })
+  }
+  return out
+}
+
+/** Split continuous positive-hw runs into closed ribbon polygons with optional round caps. */
 function emitRuns(opts: {
   samples: readonly { x: number; y: number; hw: number }[]
   nx: number
   ny: number
+  ax: number
+  ay: number
+  cornerRound: number
   color: string
   out: HalftonePrimitive[]
   budget: number
 }): void {
-  const { samples, nx, ny, color, out, budget } = opts
+  const { samples, nx, ny, ax, ay, cornerRound, color, out, budget } = opts
   let run: { x: number; y: number; hw: number }[] = []
   const flush = () => {
     if (run.length < 2 || out.length >= budget) {
       run = []
       return
     }
+    const smoothed = smoothHalfWidths(run, cornerRound)
     const left: [number, number][] = []
     const right: [number, number][] = []
-    for (const s of run) {
+    for (const s of smoothed) {
       left.push([s.x - nx * s.hw, s.y - ny * s.hw])
       right.push([s.x + nx * s.hw, s.y + ny * s.hw])
     }
-    const points: [number, number][] = [...left, ...right.reverse()]
+    const points: [number, number][] = [...left]
+    const round = Math.max(0, Math.min(1, cornerRound))
+    if (round > 0.05) {
+      const end = smoothed[smoothed.length - 1]!
+      const start = smoothed[0]!
+      appendCap(points, {
+        x: end.x,
+        y: end.y,
+        nx,
+        ny,
+        hw: end.hw,
+        ax,
+        ay,
+        dir: 1,
+        round,
+      })
+      points.push(...right.reverse())
+      appendCap(points, {
+        x: start.x,
+        y: start.y,
+        nx,
+        ny,
+        hw: start.hw,
+        ax,
+        ay,
+        dir: -1,
+        round,
+      })
+    } else {
+      points.push(...right.reverse())
+    }
     out.push({ kind: 'ribbon', points, color })
     run = []
   }
@@ -126,4 +225,67 @@ function emitRuns(opts: {
     run.push(s)
   }
   flush()
+}
+
+function emitRingRun(opts: {
+  samples: readonly { x: number; y: number; hw: number; nx: number; ny: number }[]
+  cornerRound: number
+  color: string
+  out: HalftonePrimitive[]
+  budget: number
+}): void {
+  const { samples, cornerRound, color, out, budget } = opts
+  if (out.length >= budget) return
+  const valid = samples.filter((s) => s.hw > 0 && Number.isFinite(s.x) && Number.isFinite(s.y))
+  if (valid.length < 8) return
+  const smoothed = smoothHalfWidths(valid, cornerRound)
+  const outer: [number, number][] = []
+  const inner: [number, number][] = []
+  for (const s of smoothed) {
+    outer.push([s.x + s.nx * s.hw, s.y + s.ny * s.hw])
+    inner.push([s.x - s.nx * s.hw, s.y - s.ny * s.hw])
+  }
+  out.push({ kind: 'ribbon', points: [...outer, ...inner.reverse()], color })
+}
+
+function smoothHalfWidths<T extends { hw: number }>(run: readonly T[], cornerRound: number): T[] {
+  const rounds = Math.round(Math.max(0, Math.min(1, cornerRound)) * 3)
+  if (rounds === 0 || run.length < 3) return [...run]
+  let cur = run.map((s) => ({ ...s }))
+  for (let pass = 0; pass < rounds; pass++) {
+    const next = cur.map((s) => ({ ...s }))
+    for (let i = 1; i < cur.length - 1; i++) {
+      next[i]!.hw = (cur[i - 1]!.hw + cur[i]!.hw + cur[i + 1]!.hw) / 3
+    }
+    cur = next
+  }
+  return cur
+}
+
+/**
+ * Semicircle cap in the (n, a) basis. After left-edge points we sit at −n; sweep π→0 through +a·dir
+ * to +n. At the start (dir=−1) the same sweep closes the other end.
+ */
+function appendCap(
+  points: [number, number][],
+  opts: {
+    x: number
+    y: number
+    nx: number
+    ny: number
+    hw: number
+    ax: number
+    ay: number
+    dir: 1 | -1
+    round: number
+  },
+): void {
+  const { x, y, nx, ny, hw, ax, ay, dir, round } = opts
+  const segs = Math.max(4, Math.round(4 + round * 6))
+  for (let i = 1; i < segs; i++) {
+    const ang = Math.PI - (i / segs) * Math.PI
+    const px = x + Math.cos(ang) * nx * hw + Math.sin(ang) * ax * hw * dir
+    const py = y + Math.cos(ang) * ny * hw + Math.sin(ang) * ay * hw * dir
+    points.push([px, py])
+  }
 }

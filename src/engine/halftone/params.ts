@@ -6,7 +6,15 @@
 import { deriveHalftoneBounds, snap, type Bound } from './bounds.ts'
 
 export type HalftoneFit = 'contain' | 'cover' | 'stretch'
-export type HalftoneGrid = 'square' | 'hex' | 'triangle' | 'radial' | 'line' | 'column'
+export type HalftoneGrid =
+  | 'square'
+  | 'hex'
+  | 'triangle'
+  | 'radial'
+  | 'phyllotaxis'
+  | 'line'
+  | 'ring'
+  | 'column'
 export type HalftonePlacement = 'lattice' | 'stipple' | 'quadtree'
 export type HalftoneMark =
   | 'circle'
@@ -18,6 +26,9 @@ export type HalftoneMark =
   | 'ring'
   | 'cross'
   | 'capsule'
+  | 'roundrect'
+export type HalftoneMarkAlt = HalftoneMark | 'none'
+export type HalftoneMarkAltPattern = 'checker' | 'row' | 'column' | 'random'
 export type HalftoneToneMode = 'size' | 'density' | 'threshold'
 export type HalftoneScreen = 'none' | 'bayer' | 'blue'
 export type HalftoneFalloff = 'tight' | 'smooth' | 'gooey'
@@ -43,6 +54,9 @@ export interface HalftoneParams {
   jitter: number
   seed: number
   mark: HalftoneMark
+  /** Second mark shape interleaved with `mark` when not `none`. */
+  markAlt: HalftoneMarkAlt
+  markAltPattern: HalftoneMarkAltPattern
   sides: number
   toneMode: HalftoneToneMode
   screen: HalftoneScreen
@@ -56,6 +70,8 @@ export interface HalftoneParams {
   waveLen: number
   dropout: number
   warp: number
+  /** 0..1 — round ribbon end-caps / polygon corners (softens jagged engraving). */
+  cornerRound: number
   merge: number
   falloff: HalftoneFalloff
   iso: number
@@ -88,6 +104,8 @@ export const DEFAULT_HALFTONE_PARAMS: HalftoneParams = {
   jitter: 0,
   seed: 1,
   mark: 'circle',
+  markAlt: 'none',
+  markAltPattern: 'checker',
   sides: 6,
   toneMode: 'size',
   screen: 'none',
@@ -101,6 +119,7 @@ export const DEFAULT_HALFTONE_PARAMS: HalftoneParams = {
   waveLen: 120,
   dropout: 0.04,
   warp: 0,
+  cornerRound: 0.35,
   merge: 0,
   falloff: 'smooth',
   iso: 0.5,
@@ -133,6 +152,42 @@ function asHex(raw: unknown, fallback: string): string {
 }
 
 /**
+ * Restore effect defaults while keeping canvas size / fit from the open source (or stock defaults
+ * when no source is loaded).
+ */
+export function resetHalftoneParams(opts?: {
+  outputWidth?: number
+  outputHeight?: number
+  sampleResolution?: number
+  cellSize?: number
+  lineSpacing?: number
+  fit?: HalftoneFit
+}): HalftoneParams {
+  return normalizeHalftoneParams({
+    ...DEFAULT_HALFTONE_PARAMS,
+    ...opts,
+  })
+}
+
+/**
+ * Apply a preset from a clean slate: factory defaults ← preset knobs ← kept canvas/fit. Never
+ * inherits leftover merge/angle/etc. from the previous selection.
+ */
+export function composeHalftonePreset(
+  partial: Partial<HalftoneParams>,
+  keep: Pick<HalftoneParams, 'outputWidth' | 'outputHeight' | 'sampleResolution' | 'fit'>,
+): HalftoneParams {
+  return normalizeHalftoneParams({
+    ...DEFAULT_HALFTONE_PARAMS,
+    ...partial,
+    outputWidth: keep.outputWidth,
+    outputHeight: keep.outputHeight,
+    sampleResolution: keep.sampleResolution,
+    fit: keep.fit,
+  })
+}
+
+/**
  * Upgrade any partial / stored blob into a valid parameter set for the given canvas (or the
  * dimensions embedded in `raw`). Always clamps through adaptive bounds.
  */
@@ -156,7 +211,7 @@ export function normalizeHalftoneParams(raw: unknown): HalftoneParams {
   const placement = asEnum(r['placement'], ['lattice', 'stipple', 'quadtree'] as const, d.placement)
   const grid = asEnum(
     r['grid'],
-    ['square', 'hex', 'triangle', 'radial', 'line', 'column'] as const,
+    ['square', 'hex', 'triangle', 'radial', 'phyllotaxis', 'line', 'ring', 'column'] as const,
     d.grid,
   )
   const bounds = deriveHalftoneBounds({
@@ -187,9 +242,9 @@ export function normalizeHalftoneParams(raw: unknown): HalftoneParams {
 
   const cellSize = clampBound(r['cellSize'], bounds.cellSize, d.cellSize)
   let lineSpacing = clampBound(r['lineSpacing'], bounds.lineSpacing, d.lineSpacing)
-  // Keep step semantics aligned when switching lattice ↔ line.
+  // Keep step semantics aligned when switching lattice ↔ line/ring.
   if (
-    grid === 'line' &&
+    (grid === 'line' || grid === 'ring') &&
     typeof r['lineSpacing'] !== 'number' &&
     typeof r['cellSize'] === 'number'
   ) {
@@ -231,8 +286,31 @@ export function normalizeHalftoneParams(raw: unknown): HalftoneParams {
         'ring',
         'cross',
         'capsule',
+        'roundrect',
       ] as const,
       d.mark,
+    ),
+    markAlt: asEnum(
+      r['markAlt'],
+      [
+        'none',
+        'circle',
+        'square',
+        'diamond',
+        'triangle',
+        'hexagon',
+        'polygon',
+        'ring',
+        'cross',
+        'capsule',
+        'roundrect',
+      ] as const,
+      d.markAlt,
+    ),
+    markAltPattern: asEnum(
+      r['markAltPattern'],
+      ['checker', 'row', 'column', 'random'] as const,
+      d.markAltPattern,
     ),
     sides: clampBound(r['sides'], bounds.sides, d.sides),
     toneMode: asEnum(r['toneMode'], ['size', 'density', 'threshold'] as const, d.toneMode),
@@ -247,6 +325,7 @@ export function normalizeHalftoneParams(raw: unknown): HalftoneParams {
     waveLen: clampBound(r['waveLen'], bounds.waveLen, d.waveLen),
     dropout,
     warp: clampBound(r['warp'], bounds.warp, d.warp),
+    cornerRound: clampBound(r['cornerRound'], bounds.cornerRound, d.cornerRound),
     merge: clampBound(r['merge'], bounds.merge, d.merge),
     falloff: asEnum(r['falloff'], ['tight', 'smooth', 'gooey'] as const, d.falloff),
     iso: clampBound(r['iso'], bounds.iso, d.iso),

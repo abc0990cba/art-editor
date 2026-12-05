@@ -2,11 +2,9 @@ import { useRef, useState, type DragEvent, type ReactElement, type RefObject } f
 
 import {
   canvasSizeFromBitmap,
-  DEFAULT_HALFTONE_PARAMS,
   defaultCellSize,
-  normalizeHalftoneParams,
+  resetHalftoneParams,
   type HalftoneFit,
-  type HalftoneParams,
 } from '../../engine/halftone/index.ts'
 import type { ImportBitmap } from '../../engine/import/index.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
@@ -69,7 +67,21 @@ export function HalftoneWorkspace(): ReactElement {
   }
 
   const resetParams = (): void => {
-    applyHalftoneParams(resetHalftoneParams(source, params.fit))
+    if (!source) {
+      applyHalftoneParams(resetHalftoneParams({ fit: params.fit }))
+      return
+    }
+    const size = canvasSizeFromBitmap(source.width, source.height, params.sampleResolution)
+    const cell = defaultCellSize(size.outputWidth, size.outputHeight)
+    applyHalftoneParams(
+      resetHalftoneParams({
+        ...size,
+        cellSize: cell,
+        lineSpacing: cell,
+        sampleResolution: params.sampleResolution,
+        fit: params.fit,
+      }),
+    )
   }
 
   const onDrop = (e: DragEvent): void => {
@@ -164,15 +176,6 @@ export function HalftoneWorkspace(): ReactElement {
       )}
     </div>
   )
-}
-
-function resetHalftoneParams(source: ImportBitmap | null, fit: HalftoneFit): HalftoneParams {
-  if (!source) return DEFAULT_HALFTONE_PARAMS
-  return normalizeHalftoneParams({
-    ...DEFAULT_HALFTONE_PARAMS,
-    ...sizeFromBitmap(source.width, source.height, DEFAULT_HALFTONE_PARAMS.sampleResolution),
-    fit,
-  })
 }
 
 function HalftoneMainColumn({

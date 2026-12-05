@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import {
   HALFTONE_DEMO_URLS,
   HALFTONE_PRESETS,
-  normalizeHalftoneParams,
+  composeHalftonePreset,
   renderHalftone,
   type HalftoneDemoId,
 } from '../../engine/halftone/index.ts'
@@ -48,17 +48,21 @@ export function useHalftonePresetThumbs(): Record<string, string> {
         try {
           const result = renderHalftone(
             bmp,
-            normalizeHalftoneParams({
-              ...preset.params,
-              outputWidth: w,
-              outputHeight: h,
-              sampleResolution: THUMB_LONG,
-              cellSize: cell,
-              lineSpacing: spacing,
-              stippleCount: Math.min(2500, preset.params.stippleCount ?? 2000),
-              blur: Math.min(2.5, preset.params.blur ?? 2),
-              merge: Math.min(0.9, preset.params.merge ?? 0),
-            }),
+            composeHalftonePreset(
+              {
+                ...preset.params,
+                cellSize: cell,
+                lineSpacing: spacing,
+                stippleCount: Math.min(2500, preset.params.stippleCount ?? 2000),
+                blur: Math.min(2.5, preset.params.blur ?? 2),
+              },
+              {
+                outputWidth: w,
+                outputHeight: h,
+                sampleResolution: THUMB_LONG,
+                fit: 'cover',
+              },
+            ),
             { budget: 8_000 },
           )
           next[preset.id] = URL.createObjectURL(new Blob([result.svg], { type: 'image/svg+xml' }))

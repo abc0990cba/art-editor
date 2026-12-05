@@ -14,12 +14,24 @@ const HAS_HOVER =
     ? window.matchMedia('(hover: hover)').matches
     : true
 
+type TooltipSide = 'top' | 'right' | 'bottom' | 'left'
+
 /**
  * Hover/focus tooltip on the shadcn/Radix primitive. Wraps a single trigger element (the bubble
  * portals to the body, flips by available space and never clips); passing no label renders the
  * trigger untouched. A string label doubles as the trigger's accessible name when it has none.
+ *
+ * Default side is `left` so right-column settings tips don't cover the controls underneath.
  */
-export function Tooltip({ label, children }: { label?: ReactNode; children: ReactElement }) {
+export function Tooltip({
+  label,
+  side = 'left',
+  children,
+}: {
+  label?: ReactNode
+  side?: TooltipSide
+  children: ReactElement
+}) {
   if (!label || !isValidElement(children)) return children
   const props = children.props as { 'aria-label'?: unknown }
   const trigger =
@@ -32,7 +44,14 @@ export function Tooltip({ label, children }: { label?: ReactNode; children: Reac
   return (
     <TooltipPrimitive.Root delayDuration={SHOW_DELAY_MS}>
       <TooltipPrimitive.Trigger asChild>{trigger}</TooltipPrimitive.Trigger>
-      <TooltipContent className="text-label max-w-56 text-left">{label}</TooltipContent>
+      <TooltipContent
+        side={side}
+        sideOffset={8}
+        collisionPadding={12}
+        className="text-label max-w-56 text-left"
+      >
+        {label}
+      </TooltipContent>
     </TooltipPrimitive.Root>
   )
 }

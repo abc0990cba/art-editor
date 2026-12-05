@@ -6,11 +6,15 @@
 export { deriveHalftoneBounds } from './bounds.ts'
 export { canvasSizeFromBitmap, defaultCellSize } from './grid.ts'
 export {
+  composeHalftonePreset,
   DEFAULT_HALFTONE_PARAMS,
   normalizeHalftoneParams,
+  resetHalftoneParams,
   type HalftoneFit,
   type HalftoneGrid,
   type HalftoneMark,
+  type HalftoneMarkAlt,
+  type HalftoneMarkAltPattern,
   type HalftoneParams,
   type HalftonePlacement,
 } from './params.ts'

@@ -156,6 +156,7 @@ describe('halftone pipeline', () => {
     const circles = result.scene.primitives.filter((p) => p.kind === 'circle')
     expect(circles.length).toBe(0)
     expect(contours.length).toBeGreaterThan(0)
-    expect(contours.length).toBeLessThan(200)
+    // Finer liquid field yields more lobed islands than a coarse flood plate.
+    expect(contours.length).toBeLessThan(800)
   })
 })

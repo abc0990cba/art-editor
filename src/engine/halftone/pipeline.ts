@@ -3,7 +3,7 @@
 import type { ImportBitmap } from '../import/index.ts'
 import { EXPORT_MARK_BUDGET } from './bounds.ts'
 import { buildLattice } from './grid.ts'
-import { buildLineRibbons } from './lines.ts'
+import { buildLineRibbons, buildRingRibbons } from './lines.ts'
 import { buildLatticeMarks } from './marks.ts'
 import { applyMetaballMerge } from './merge.ts'
 import { normalizeHalftoneParams, type HalftoneParams } from './params.ts'
@@ -49,6 +49,9 @@ function buildPlatePrimitives(
   if (params.grid === 'line') {
     return buildLineRibbons(field, params, color, budget)
   }
+  if (params.grid === 'ring') {
+    return buildRingRibbons(field, params, color, budget)
+  }
   const points = buildLattice(params, budget)
   return buildLatticeMarks(field, params, points, color)
 }
@@ -71,7 +74,7 @@ export function renderHalftone(
     const plateParams: HalftoneParams = { ...params, angle: plate.angle, ink: plate.ink }
     const field = scaleField(baseField, plateInkScale(plate.weight))
     let marks = buildPlatePrimitives(field, plateParams, plate.ink, perPlate)
-    if (plateParams.merge > 0 && plateParams.grid !== 'line') {
+    if (plateParams.merge > 0 && plateParams.grid !== 'line' && plateParams.grid !== 'ring') {
       marks = applyMetaballMerge(marks, plateParams)
     }
     primitives.push(...marks)

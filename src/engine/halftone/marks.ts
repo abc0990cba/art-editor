@@ -4,7 +4,12 @@ import { blueNoise16 } from '../dither/blue-noise.ts'
 import { BAYER8, thresholdAt } from '../dither/matrices.ts'
 import { hash2 } from '../texture/core.ts'
 import type { LatticePoint } from './grid.ts'
-import type { HalftoneMark, HalftoneParams, HalftoneScreen } from './params.ts'
+import type {
+  HalftoneMark,
+  HalftoneMarkAltPattern,
+  HalftoneParams,
+  HalftoneScreen,
+} from './params.ts'
 import type { HalftonePrimitive } from './scene.ts'
 import { sampleInkRect, type ToneField } from './tone.ts'
 
@@ -89,7 +94,44 @@ function capsulePts(cx: number, cy: number, r: number): [number, number][] {
   return pts
 }
 
-function emitMark(opts: {
+/** Round the corners of a simple convex polygon (canvas units). */
+function roundPolygon(
+  pts: readonly [number, number][],
+  cornerR: number,
+  segs = 3,
+): [number, number][] {
+  if (cornerR <= 1e-4 || pts.length < 3) return pts.map((p) => [p[0], p[1]] as [number, number])
+  const n = pts.length
+  const out: [number, number][] = []
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n]!
+    const cur = pts[i]!
+    const next = pts[(i + 1) % n]!
+    const dx0 = prev[0] - cur[0]
+    const dy0 = prev[1] - cur[1]
+    const dx1 = next[0] - cur[0]
+    const dy1 = next[1] - cur[1]
+    const len0 = Math.hypot(dx0, dy0) || 1
+    const len1 = Math.hypot(dx1, dy1) || 1
+    const cut = Math.min(cornerR, len0 * 0.45, len1 * 0.45)
+    const a: [number, number] = [cur[0] + (dx0 / len0) * cut, cur[1] + (dy0 / len0) * cut]
+    const b: [number, number] = [cur[0] + (dx1 / len1) * cut, cur[1] + (dy1 / len1) * cut]
+    out.push(a)
+    for (let s = 1; s <= segs; s++) {
+      const t = s / (segs + 1)
+      // Quadratic Bezier through the corner for a soft fillet.
+      out.push([
+        (1 - t) * (1 - t) * a[0] + 2 * (1 - t) * t * cur[0] + t * t * b[0],
+        (1 - t) * (1 - t) * a[1] + 2 * (1 - t) * t * cur[1] + t * t * b[1],
+      ])
+    }
+    out.push(b)
+  }
+  return out
+}
+
+/** Emit one filled mark. Exported for quadtree / ring builders. */
+export function emitMarkShape(opts: {
   mark: HalftoneMark
   cx: number
   cy: number
@@ -98,8 +140,10 @@ function emitMark(opts: {
   color: string
   /** Optional Y radius for stretched engraving diamonds. */
   ry?: number
+  /** 0..1 corner roundness for polygonal marks. */
+  cornerRound?: number
 }): HalftonePrimitive | null {
-  const { mark, cx, cy, r, sides, color, ry } = opts
+  const { mark, cx, cy, r, sides, color, ry, cornerRound = 0 } = opts
   if (r < 1e-4) return null
   if (mark === 'circle') return { kind: 'circle', x: cx, y: cy, r, color }
   if (mark === 'ring') {
@@ -107,18 +151,51 @@ function emitMark(opts: {
     const inner = regularPolygon(cx, cy, r * 0.55, 24, Math.PI / 2).reverse()
     return { kind: 'polygon', points: [...outer, ...inner], color }
   }
-  if (mark === 'square') return { kind: 'polygon', points: squarePts(cx, cy, r), color }
-  if (mark === 'diamond') {
-    return { kind: 'polygon', points: diamondPts(cx, cy, r, ry ?? r), color }
+  const round = Math.max(0, Math.min(1, cornerRound)) * r * 0.55
+  if (mark === 'square' || mark === 'roundrect') {
+    const pts = squarePts(cx, cy, r)
+    // roundrect always fillets; square uses the shared cornerRound slider.
+    const rr = mark === 'roundrect' ? Math.max(round, r * 0.42) : round
+    return { kind: 'polygon', points: rr > 0 ? roundPolygon(pts, rr, 4) : pts, color }
   }
-  if (mark === 'triangle') return { kind: 'polygon', points: regularPolygon(cx, cy, r, 3), color }
-  if (mark === 'hexagon') return { kind: 'polygon', points: regularPolygon(cx, cy, r, 6), color }
+  if (mark === 'diamond') {
+    const pts = diamondPts(cx, cy, r, ry ?? r)
+    return { kind: 'polygon', points: round > 0 ? roundPolygon(pts, round) : pts, color }
+  }
+  if (mark === 'triangle') {
+    const pts = regularPolygon(cx, cy, r, 3)
+    return { kind: 'polygon', points: round > 0 ? roundPolygon(pts, round * 0.7) : pts, color }
+  }
+  if (mark === 'hexagon') {
+    const pts = regularPolygon(cx, cy, r, 6)
+    return { kind: 'polygon', points: round > 0 ? roundPolygon(pts, round * 0.5) : pts, color }
+  }
   if (mark === 'polygon') {
-    return { kind: 'polygon', points: regularPolygon(cx, cy, r, Math.max(3, sides | 0)), color }
+    const pts = regularPolygon(cx, cy, r, Math.max(3, sides | 0))
+    return { kind: 'polygon', points: round > 0 ? roundPolygon(pts, round * 0.5) : pts, color }
   }
   if (mark === 'cross') return { kind: 'polygon', points: crossPts(cx, cy, r), color }
   if (mark === 'capsule') return { kind: 'polygon', points: capsulePts(cx, cy, r), color }
   return { kind: 'circle', x: cx, y: cy, r, color }
+}
+
+function pickMark(opts: {
+  primary: HalftoneMark
+  alt: HalftoneParams['markAlt']
+  pattern: HalftoneMarkAltPattern
+  col: number
+  row: number
+  index: number
+  seed: number
+}): HalftoneMark {
+  const { primary, alt, pattern, col, row, index, seed } = opts
+  if (alt === 'none') return primary
+  let useAlt = false
+  if (pattern === 'checker') useAlt = ((col + row) & 1) === 1
+  else if (pattern === 'row') useAlt = (row & 1) === 1
+  else if (pattern === 'column') useAlt = (col & 1) === 1
+  else useAlt = ((hash2(col, row, seed + index) >>> 0) & 1) === 1
+  return useAlt ? alt : primary
 }
 
 /** Place compact marks on lattice points. Returns primitives for one ink colour. */
@@ -140,16 +217,26 @@ export function buildLatticeMarks(
     })
     const col = Math.floor(p.x / cell)
     const row = Math.floor(p.y / cell)
+    const mark = pickMark({
+      primary: params.mark,
+      alt: params.markAlt,
+      pattern: params.markAltPattern,
+      col,
+      row,
+      index: i,
+      seed: params.seed,
+    })
     if (params.toneMode === 'threshold') {
       if (a < params.threshold) continue
       const r = (params.maxScale * cell) / 2
-      const prim = emitMark({
-        mark: params.mark,
+      const prim = emitMarkShape({
+        mark,
         cx: p.x,
         cy: p.y,
         r,
         sides: params.sides,
         color,
+        cornerRound: params.cornerRound,
       })
       if (prim) out.push(prim)
       continue
@@ -158,13 +245,14 @@ export function buildLatticeMarks(
       const thr = screenThreshold(params.screen, col, row, params.seed)
       if (a <= thr) continue
       const r = (params.maxScale * cell) / 2
-      const prim = emitMark({
-        mark: params.mark,
+      const prim = emitMarkShape({
+        mark,
         cx: p.x,
         cy: p.y,
         r,
         sides: params.sides,
         color,
+        cornerRound: params.cornerRound,
       })
       if (prim) out.push(prim)
       continue
@@ -176,14 +264,15 @@ export function buildLatticeMarks(
     // Column engraving: stretch diamonds vertically so darks fuse into bars.
     const ry = params.grid === 'column' ? r * 1.45 : undefined
     const rx = params.grid === 'column' ? r * 0.85 : r
-    const prim = emitMark({
-      mark: params.mark,
+    const prim = emitMarkShape({
+      mark,
       cx: p.x,
       cy: p.y,
       r: rx,
       ry,
       sides: params.sides,
       color,
+      cornerRound: params.cornerRound,
     })
     if (prim) out.push(prim)
   }

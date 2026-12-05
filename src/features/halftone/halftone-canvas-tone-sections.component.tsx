@@ -8,8 +8,18 @@ import {
 } from '../../engine/halftone/index.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
 import { CheckRow, Chip, Section, Slider } from '../../shared/ui/index.tsx'
+import { HalftoneChipGroup } from './halftone-chip-group.component.tsx'
 
-const GRIDS: HalftoneGrid[] = ['square', 'hex', 'triangle', 'radial', 'line', 'column']
+const GRIDS: HalftoneGrid[] = [
+  'square',
+  'hex',
+  'triangle',
+  'radial',
+  'phyllotaxis',
+  'line',
+  'ring',
+  'column',
+]
 const PLACES: HalftonePlacement[] = ['lattice', 'stipple', 'quadtree']
 
 export function HalftoneCanvasToneSections({
@@ -30,9 +40,10 @@ export function HalftoneCanvasToneSections({
   })
   return (
     <>
-      <Section title={t('halftone.section.canvas')}>
+      <Section title={t('halftone.section.canvas')} icon="canvas">
         <Slider
           label={t('halftone.outputWidth')}
+          title={t('halftone.outputWidth.desc')}
           value={params.outputWidth}
           min={b.canvas.w.min}
           max={b.canvas.w.max}
@@ -41,6 +52,7 @@ export function HalftoneCanvasToneSections({
         />
         <Slider
           label={t('halftone.outputHeight')}
+          title={t('halftone.outputHeight.desc')}
           value={params.outputHeight}
           min={b.canvas.h.min}
           max={b.canvas.h.max}
@@ -49,6 +61,7 @@ export function HalftoneCanvasToneSections({
         />
         <Slider
           label={t('halftone.sampleResolution')}
+          title={t('halftone.sampleResolution.desc')}
           value={params.sampleResolution}
           min={b.sampleResolution.min}
           max={b.sampleResolution.max}
@@ -57,9 +70,10 @@ export function HalftoneCanvasToneSections({
         />
       </Section>
 
-      <Section title={t('halftone.section.tone')}>
+      <Section title={t('halftone.section.tone')} icon="style" defaultOpen>
         <Slider
           label={t('halftone.blur')}
+          title={t('halftone.blur.desc')}
           value={params.blur}
           min={b.blur.min}
           max={b.blur.max}
@@ -68,6 +82,7 @@ export function HalftoneCanvasToneSections({
         />
         <Slider
           label={t('halftone.gamma')}
+          title={t('halftone.gamma.desc')}
           value={params.gamma}
           min={b.gamma.min}
           max={b.gamma.max}
@@ -76,6 +91,7 @@ export function HalftoneCanvasToneSections({
         />
         <Slider
           label={t('halftone.contrast')}
+          title={t('halftone.contrast.desc')}
           value={params.contrast}
           min={b.contrast.min}
           max={b.contrast.max}
@@ -84,6 +100,7 @@ export function HalftoneCanvasToneSections({
         />
         <Slider
           label={t('halftone.black')}
+          title={t('halftone.black.desc')}
           value={params.black}
           min={b.black.min}
           max={b.black.max}
@@ -92,6 +109,7 @@ export function HalftoneCanvasToneSections({
         />
         <Slider
           label={t('halftone.white')}
+          title={t('halftone.white.desc')}
           value={params.white}
           min={b.white.min}
           max={b.white.max}
@@ -100,16 +118,19 @@ export function HalftoneCanvasToneSections({
         />
         <CheckRow
           label={t('halftone.autoTone')}
+          title={t('halftone.autoTone.desc')}
           checked={params.autoTone}
           onChange={(v) => patch({ autoTone: v })}
         />
         <CheckRow
           label={t('halftone.normalize')}
+          title={t('halftone.normalize.desc')}
           checked={params.normalize}
           onChange={(v) => patch({ normalize: v })}
         />
         <CheckRow
           label={t('halftone.invert')}
+          title={t('halftone.invert.desc')}
           checked={params.invert}
           onChange={(v) => patch({ invert: v })}
         />
@@ -136,48 +157,68 @@ function GridSection({
     grid: params.grid,
     placement: params.placement,
   })
+  const ribbon = params.grid === 'line' || params.grid === 'ring'
   return (
-    <Section title={t('halftone.section.grid')}>
-      <div className="flex flex-wrap gap-1">
+    <Section title={t('halftone.section.grid')} icon="grid" defaultOpen>
+      <HalftoneChipGroup label={t('halftone.group.placement')}>
         {PLACES.map((p) => (
-          <Chip key={p} active={params.placement === p} onClick={() => patch({ placement: p })}>
+          <Chip
+            key={p}
+            active={params.placement === p}
+            onClick={() => patch({ placement: p })}
+            title={t(`halftone.placement.${p}.desc`)}
+          >
             {t(`halftone.placement.${p}`)}
           </Chip>
         ))}
-      </div>
-      <div className="flex flex-wrap gap-1">
+      </HalftoneChipGroup>
+      <HalftoneChipGroup label={t('halftone.group.lattice')}>
         {GRIDS.map((g) => (
-          <Chip key={g} active={params.grid === g} onClick={() => patch({ grid: g })}>
+          <Chip
+            key={g}
+            active={params.grid === g}
+            onClick={() =>
+              patch(
+                g === 'line' || g === 'ring'
+                  ? { grid: g, lineSpacing: params.cellSize, placement: 'lattice' }
+                  : { grid: g },
+              )
+            }
+            title={t(`halftone.grid.${g}.desc`)}
+          >
             {t(`halftone.grid.${g}`)}
           </Chip>
         ))}
-      </div>
-      <Slider
-        label={t('halftone.cellSize')}
-        value={params.grid === 'line' ? params.lineSpacing : params.cellSize}
-        min={params.grid === 'line' ? b.lineSpacing.min : b.cellSize.min}
-        max={params.grid === 'line' ? b.lineSpacing.max : b.cellSize.max}
-        step={0.5}
-        onChange={(v) =>
-          patch(params.grid === 'line' ? { lineSpacing: v, cellSize: v } : { cellSize: v })
-        }
-      />
-      <Slider
-        label={t('halftone.angle')}
-        value={params.angle}
-        min={b.angle.min}
-        max={b.angle.max}
-        step={b.angle.step}
-        onChange={(v) => patch({ angle: v })}
-      />
-      <Slider
-        label={t('halftone.jitter')}
-        value={params.jitter}
-        min={b.jitter.min}
-        max={b.jitter.max}
-        step={b.jitter.step}
-        onChange={(v) => patch({ jitter: v })}
-      />
+      </HalftoneChipGroup>
+      <HalftoneChipGroup label={t('halftone.group.spacing')} layout="stack">
+        <Slider
+          label={t('halftone.cellSize')}
+          title={t('halftone.cellSize.desc')}
+          value={ribbon ? params.lineSpacing : params.cellSize}
+          min={ribbon ? b.lineSpacing.min : b.cellSize.min}
+          max={ribbon ? b.lineSpacing.max : b.cellSize.max}
+          step={0.5}
+          onChange={(v) => patch(ribbon ? { lineSpacing: v, cellSize: v } : { cellSize: v })}
+        />
+        <Slider
+          label={t('halftone.angle')}
+          title={t('halftone.angle.desc')}
+          value={params.angle}
+          min={b.angle.min}
+          max={b.angle.max}
+          step={b.angle.step}
+          onChange={(v) => patch({ angle: v })}
+        />
+        <Slider
+          label={t('halftone.jitter')}
+          title={t('halftone.jitter.desc')}
+          value={params.jitter}
+          min={b.jitter.min}
+          max={b.jitter.max}
+          step={b.jitter.step}
+          onChange={(v) => patch({ jitter: v })}
+        />
+      </HalftoneChipGroup>
     </Section>
   )
 }

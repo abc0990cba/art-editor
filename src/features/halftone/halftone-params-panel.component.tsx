@@ -1,6 +1,11 @@
 import type { ReactElement } from 'react'
 
-import { deriveHalftoneBounds } from '../../engine/halftone/index.ts'
+import {
+  canvasSizeFromBitmap,
+  defaultCellSize,
+  deriveHalftoneBounds,
+  resetHalftoneParams,
+} from '../../engine/halftone/index.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
 import { CheckRow, Chip, Section, Slider, TextField } from '../../shared/ui/index.tsx'
 import { useStore } from '../../state/editor.store.ts'
@@ -14,7 +19,9 @@ import {
 export function HalftoneParamsPanel(): ReactElement {
   const { t } = useI18n()
   const params = useStore((s) => s.halftoneParams)
+  const source = useStore((s) => s.halftoneSource)
   const patch = useStore((s) => s.patchHalftoneParams)
+  const apply = useStore((s) => s.applyHalftoneParams)
   const b = deriveHalftoneBounds({
     outputWidth: params.outputWidth,
     outputHeight: params.outputHeight,
@@ -23,19 +30,48 @@ export function HalftoneParamsPanel(): ReactElement {
     grid: params.grid,
     placement: params.placement,
   })
+  const ribbonGrid = params.grid === 'line' || params.grid === 'ring'
+
+  const onReset = (): void => {
+    if (!source) {
+      apply(resetHalftoneParams({ fit: params.fit }))
+      return
+    }
+    const size = canvasSizeFromBitmap(source.width, source.height, params.sampleResolution)
+    const cell = defaultCellSize(size.outputWidth, size.outputHeight)
+    apply(
+      resetHalftoneParams({
+        ...size,
+        cellSize: cell,
+        lineSpacing: cell,
+        sampleResolution: params.sampleResolution,
+        fit: params.fit,
+      }),
+    )
+  }
 
   return (
-    <div className="flex flex-col gap-3 p-3">
+    <div className="flex flex-col gap-1 p-1">
+      <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
+        <span className="text-muted text-label font-semibold tracking-widest uppercase">
+          {t('halftone.params')}
+        </span>
+        <Chip onClick={onReset} title={t('halftone.resetParams.desc')}>
+          {t('halftone.resetParams')}
+        </Chip>
+      </div>
+
       <HalftoneCanvasToneSections params={params} patch={patch} />
-      {params.grid === 'line' ? (
+      {ribbonGrid ? (
         <HalftoneLineSection params={params} patch={patch} />
       ) : (
         <HalftoneMarkSection params={params} patch={patch} />
       )}
 
-      <Section title={t('halftone.section.merge')}>
+      <Section title={t('halftone.section.merge')} icon="texture" defaultOpen>
         <Slider
           label={t('halftone.merge')}
+          title={t('halftone.merge.desc')}
           value={params.merge}
           min={b.merge.min}
           max={b.merge.max}
@@ -44,6 +80,7 @@ export function HalftoneParamsPanel(): ReactElement {
         />
         <Slider
           label={t('halftone.iso')}
+          title={t('halftone.iso.desc')}
           value={params.iso}
           min={b.iso.min}
           max={b.iso.max}
@@ -52,14 +89,19 @@ export function HalftoneParamsPanel(): ReactElement {
         />
         <div className="flex flex-wrap gap-1">
           {(['tight', 'smooth', 'gooey'] as const).map((f) => (
-            <Chip key={f} active={params.falloff === f} onClick={() => patch({ falloff: f })}>
+            <Chip
+              key={f}
+              active={params.falloff === f}
+              onClick={() => patch({ falloff: f })}
+              title={t(`halftone.falloff.${f}.desc`)}
+            >
               {t(`halftone.falloff.${f}`)}
             </Chip>
           ))}
         </div>
       </Section>
 
-      <Section title={t('halftone.section.color')}>
+      <Section title={t('halftone.section.color')} icon="color">
         <div className="flex flex-wrap gap-1">
           {(['mono', 'duotone', 'cmyk'] as const).map((m) => (
             <Chip key={m} active={params.colorMode === m} onClick={() => patch({ colorMode: m })}>
@@ -90,7 +132,9 @@ export function HalftoneParamsPanel(): ReactElement {
           onChange={(v) => patch({ includeBackground: v })}
         />
         <div className="flex flex-col gap-1">
-          <span className="text-muted text-xs">{t('halftone.seed')}</span>
+          <span className="text-muted text-xs" title={t('halftone.seed.desc')}>
+            {t('halftone.seed')}
+          </span>
           <TextField
             value={String(params.seed)}
             onChange={(v) => {
