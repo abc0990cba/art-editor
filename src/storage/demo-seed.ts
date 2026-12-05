@@ -40,10 +40,16 @@ function markSeeded(): void {
  */
 export async function materializeDemo(def: DemoDef, name: string): Promise<string> {
   const existing = await loadProject(def.id)
-  if (existing) return def.id
   const content = def.build()
   const now = Date.now()
-  const base = { id: def.id, name, createdAt: now, updatedAt: now, thumbnail: '' }
+  // Rebuild on every open so example demos stay current when their builders change.
+  const base = {
+    id: def.id,
+    name,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    thumbnail: existing?.thumbnail ?? '',
+  }
   let entry: ProjectEntry
   if (content.kind === 'pixel') {
     let thumbnail = ''
@@ -62,6 +68,17 @@ export async function materializeDemo(def: DemoDef, name: string): Promise<strin
       params: content.params,
       svg: null,
       stats: null,
+    }
+  } else if (content.kind === 'halftone') {
+    entry = {
+      ...base,
+      kind: 'halftone',
+      source: content.source,
+      sourceName: content.sourceName,
+      params: content.params,
+      layers: content.layers,
+      svg: content.svg,
+      stats: content.stats,
     }
   } else {
     entry = {

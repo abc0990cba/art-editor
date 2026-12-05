@@ -8,6 +8,7 @@
 import type { ProjectJSON } from '../core/project.ts'
 import type { GradientParams } from '../gradient/params.ts'
 import { DEFAULT_GRADIENT_PARAMS } from '../gradient/params.ts'
+import type { HalftoneParams } from '../halftone/index.ts'
 import type { TraceParams } from '../trace/params.ts'
 import { DEFAULT_TRACE_PARAMS } from '../trace/params.ts'
 import { cascadeProjectJSON } from './cascade.ts'
@@ -17,6 +18,7 @@ import { cubistProjectJSON } from './cubist.ts'
 import { dollarProjectJSON } from './dollar.ts'
 import { galaxyProjectJSON } from './galaxy.ts'
 import { diamondProjectJSON, isoProjectJSON, octaProjectJSON, rotProjectJSON } from './grids.ts'
+import { buildHalftoneLayersDemo } from './halftone-layers.ts'
 import { hexreefProjectJSON } from './hexreef.ts'
 import { invaderProjectJSON } from './invader.ts'
 import { kaleidoProjectJSON } from './kaleido.ts'
@@ -48,6 +50,15 @@ export type DemoContent =
       source: { width: number; height: number; data: ArrayBuffer }
       sourceName: string
       params: GradientParams
+    }
+  | {
+      kind: 'halftone'
+      source: { width: number; height: number; data: ArrayBuffer }
+      sourceName: string
+      params: HalftoneParams
+      layers: Record<string, unknown>[]
+      svg: string | null
+      stats: unknown
     }
 
 export interface DemoDef {
@@ -205,5 +216,13 @@ export const DEMO_PROJECTS: readonly DemoDef[] = [
       sourceName: 'demo-gradient.png',
       params: DEFAULT_GRADIENT_PARAMS,
     }),
+  },
+  {
+    id: 'demo.halftone-layers',
+    name: 'Halftone Layers',
+    build: () => {
+      const demo = buildHalftoneLayersDemo()
+      return { kind: 'halftone' as const, ...demo }
+    },
   },
 ]

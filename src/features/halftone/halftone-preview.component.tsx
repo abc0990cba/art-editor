@@ -4,7 +4,10 @@ import type { HalftoneFit } from '../../engine/halftone/index.ts'
 import type { ImportBitmap } from '../../engine/import/index.ts'
 import { useI18n } from '../../shared/i18n/i18n.provider.tsx'
 import { CompareSplit } from '../../shared/ui/compare-split.component.tsx'
+import { Chip } from '../../shared/ui/index.tsx'
 import { PanZoomPreview } from '../../shared/ui/pan-zoom-preview.component.tsx'
+import { useStore } from '../../state/editor.store.ts'
+import { HalftoneMaskOverlay } from './halftone-mask-overlay.component.tsx'
 
 /** Source / result compare preview for the halftone workspace (SVG via blob URL). */
 export function HalftonePreview({
@@ -23,6 +26,18 @@ export function HalftonePreview({
   busy?: boolean
 }): ReactElement {
   const { t } = useI18n()
+  const guideMode = useStore((s) => s.halftoneGuideMode)
+  const cancelDraw = useStore((s) => s.cancelDrawRegion)
+  const layers = useStore((s) => s.halftoneLayers)
+  const activeId = useStore((s) => s.halftoneActiveLayerId)
+  const drawing = guideMode === 'draw-region'
+  const active = layers.find((l) => l.id === activeId) ?? layers[0]
+  const activeEffect =
+    active == null
+      ? ''
+      : active.params.placement === 'lattice'
+        ? `${active.params.grid} · ${active.params.mark}`
+        : active.params.placement
   const [zoom, setZoom] = useState(1)
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
   useEffect(() => {
@@ -39,35 +54,54 @@ export function HalftonePreview({
   const h = canvasH || source.height
 
   return (
-    <PanZoomPreview
-      width={w}
-      height={h}
-      fitLabel={t('halftone.fit')}
-      onZoomChange={setZoom}
-      busy={busy}
-      busyLabel={t('workspace.processing')}
-    >
-      {objectUrl ? (
-        <CompareSplit
-          width={w}
-          height={h}
-          zoom={zoom}
-          left={<SourceCanvas source={source} width={w} height={h} fit={fit} />}
-          right={
-            <img
-              src={objectUrl}
-              width={w}
-              height={h}
-              alt={t('halftone.result')}
-              draggable={false}
-              className="absolute inset-0 h-full w-full select-none"
-            />
-          }
-        />
+    <div className="relative flex h-full min-h-0 flex-1 flex-col">
+      {drawing ? (
+        <div className="border-accent-line bg-accent-soft text-accent-text text-label flex shrink-0 items-center gap-2 border-b px-3 py-2 leading-snug">
+          <span className="min-w-0 flex-1">{t('halftone.guide.banner')}</span>
+          <Chip onClick={() => cancelDraw()}>{t('halftone.guide.cancel')}</Chip>
+        </div>
       ) : (
-        <SourceCanvas source={source} width={w} height={h} fit={fit} />
+        active && (
+          <div className="border-line text-muted text-overline flex shrink-0 items-center gap-2 border-b px-3 py-1.5 leading-snug">
+            <span className="text-body shrink-0 font-medium uppercase">
+              {t('halftone.guide.active')}
+            </span>
+            <span className="text-body min-w-0 truncate">{active.name}</span>
+            <span className="shrink-0 tracking-wide uppercase">{activeEffect}</span>
+          </div>
+        )
       )}
-    </PanZoomPreview>
+      <PanZoomPreview
+        width={w}
+        height={h}
+        fitLabel={t('halftone.fit')}
+        onZoomChange={setZoom}
+        busy={busy}
+        busyLabel={t('workspace.processing')}
+      >
+        {objectUrl ? (
+          <CompareSplit
+            width={w}
+            height={h}
+            zoom={zoom}
+            left={<SourceCanvas source={source} width={w} height={h} fit={fit} />}
+            right={
+              <img
+                src={objectUrl}
+                width={w}
+                height={h}
+                alt={t('halftone.result')}
+                draggable={false}
+                className="absolute inset-0 h-full w-full select-none"
+              />
+            }
+          />
+        ) : (
+          <SourceCanvas source={source} width={w} height={h} fit={fit} />
+        )}
+        <HalftoneMaskOverlay width={w} height={h} />
+      </PanZoomPreview>
+    </div>
   )
 }
 

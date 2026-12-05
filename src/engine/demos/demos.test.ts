@@ -152,11 +152,22 @@ function registry() {
   it('trace demos ship a source raster with default params and no svg yet', () => {
     for (const def of DEMO_PROJECTS) {
       const content = def.build()
-      if (content.kind === 'pixel') continue
+      if (content.kind === 'pixel' || content.kind === 'halftone') continue
       expect(content.source.width, def.id).toBe(128)
       expect(content.source.height, def.id).toBe(128)
       expect(content.source.data.byteLength, def.id).toBe(128 * 128 * 4)
       expect(content.params, def.id).toBeTypeOf('object')
     }
+  })
+
+  it('halftone layers demo ships nested regions and a baked SVG', () => {
+    const def = DEMO_PROJECTS.find((d) => d.id === 'demo.halftone-layers')
+    expect(def).toBeTruthy()
+    const content = def!.build()
+    expect(content.kind).toBe('halftone')
+    if (content.kind !== 'halftone') return
+    expect(content.source.width).toBe(220)
+    expect(content.layers).toHaveLength(4)
+    expect(content.svg?.includes('viewBox')).toBe(true)
   })
 }

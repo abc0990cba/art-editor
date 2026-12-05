@@ -56,6 +56,8 @@ export interface HalftoneProjectEntry extends ProjectBase {
   source: { width: number; height: number; data: ArrayBuffer } | null
   sourceName: string
   params: unknown
+  /** Optional multi-layer stack (params + masks). Legacy projects omit this. */
+  layers?: unknown
   svg: string | null
   stats: unknown
 }
@@ -117,15 +119,18 @@ export function normalizeProject(raw: unknown): ProjectEntry | null {
   }
   if (r['kind'] === 'vector' || r['kind'] === 'gradient' || r['kind'] === 'halftone') {
     const kind = r['kind']
-    return {
+    const shared = {
       ...base,
-      kind,
       source: storedSource(r['source']),
       sourceName: storedString(r['sourceName']),
       params: r['params'] ?? null,
       svg: typeof r['svg'] === 'string' ? r['svg'] : null,
       stats: r['stats'] ?? null,
     }
+    if (kind === 'halftone') {
+      return { ...shared, kind: 'halftone' as const, layers: r['layers'] ?? undefined }
+    }
+    return { ...shared, kind }
   }
   if (r['kind'] === 'svgart') {
     return { ...base, kind: 'svgart', scene: normalizeScene(r['scene']) }

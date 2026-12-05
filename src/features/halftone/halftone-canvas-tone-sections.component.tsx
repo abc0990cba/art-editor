@@ -181,7 +181,8 @@ function GridSection({
               patch(
                 g === 'line' || g === 'ring'
                   ? { grid: g, lineSpacing: params.cellSize, placement: 'lattice' }
-                  : { grid: g },
+                  : // Lattice grids only run when placement is lattice (stipple/quadtree ignore grid).
+                    { grid: g, placement: 'lattice' },
               )
             }
             title={t(`halftone.grid.${g}.desc`)}

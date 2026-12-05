@@ -1,5 +1,10 @@
 /// <reference lib="webworker" />
-import { normalizeHalftoneParams, renderHalftone } from '../../engine/halftone/index.ts'
+import {
+  normalizeHalftoneLayers,
+  normalizeHalftoneParams,
+  renderHalftone,
+  renderHalftoneLayers,
+} from '../../engine/halftone/index.ts'
 
 interface HalftoneRequest {
   id: number
@@ -7,6 +12,8 @@ interface HalftoneRequest {
   height: number
   rgba: ArrayBuffer
   params: unknown
+  /** When present and non-empty, composite every layer; otherwise single-stack params. */
+  layers?: unknown
 }
 
 export interface HalftoneResponse {
@@ -17,12 +24,16 @@ export interface HalftoneResponse {
 }
 
 self.onmessage = (e: MessageEvent<HalftoneRequest>): void => {
-  const { id, width, height, rgba, params } = e.data
+  const { id, width, height, rgba, params, layers } = e.data
   try {
-    const result = renderHalftone(
-      { width, height, data: new Uint8ClampedArray(rgba) },
-      normalizeHalftoneParams(params),
-    )
+    const bitmap = { width, height, data: new Uint8ClampedArray(rgba) }
+    const result =
+      layers == null
+        ? renderHalftone(bitmap, normalizeHalftoneParams(params))
+        : renderHalftoneLayers(
+            bitmap,
+            normalizeHalftoneLayers(layers, normalizeHalftoneParams(params)),
+          )
     const response: HalftoneResponse = { id, svg: result.svg, stats: result.stats }
     ;(self as unknown as Worker).postMessage(response)
   } catch (error) {

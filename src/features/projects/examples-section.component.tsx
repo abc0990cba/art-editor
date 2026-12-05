@@ -10,6 +10,10 @@ import { ExamplesScroller } from './examples-scroller.component.tsx'
 /** Media demos have no document to render — their source raster becomes the preview. */
 function rasterThumb(content: DemoContent): string {
   if (content.kind === 'pixel') return ''
+  if (content.kind === 'halftone' && content.svg) {
+    // Prefer the composited SVG when the demo already baked a result.
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(content.svg)}`
+  }
   const { width, height, data } = content.source
   const src = new Uint8ClampedArray(data)
   const canvas = document.createElement('canvas')
